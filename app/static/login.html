@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12253b">
+<meta name="referrer" content="no-referrer">
+<title>Log in | TNS Help Desk</title>
+<link rel="stylesheet" href="/css/styles.css?v=20261013-2">
+</head>
+<body class="auth-page">
+<a class="skip-link" href="#auth-main">Skip to login</a>
+<main id="auth-main" class="auth-layout" tabindex="-1">
+  <a class="auth-brand" href="/" aria-label="TNS Help Desk home"><img class="brand-logo" src="/tns-india-foundation.png" alt="TNS India Foundation"><span><strong>TNS Help Desk</strong><small>Organization-wide support</small></span></a>
+  <section class="auth-card" aria-labelledby="auth-title">
+    <span class="section-kicker">SUPPORT CENTER</span>
+    <h1 id="auth-title">Log in to TNS Help Desk</h1>
+    <p class="auth-intro">Sign in with your approved work account. A System Admin approves account access. Your workspace opens with the tools for your role.</p>
+    <form id="login-form" class="auth-form" novalidate>
+      <div class="field"><label for="work-email">Email address</label><input id="work-email" name="email" type="email" autocomplete="username" maxlength="254" required placeholder="name@organisation.org"></div>
+      <div class="field"><label for="password">Password</label><div class="password-input-wrap"><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required><button class="password-visibility" type="button" data-password-toggle="password" aria-controls="password" aria-label="Show password" aria-pressed="false">Show</button></div></div>
+      <p id="auth-error" class="err" role="alert"></p>
+      <p id="auth-status" class="auth-status" role="status" aria-live="polite"></p>
+      <button id="login-button" class="btn primary auth-submit" type="submit">Log in</button>
+    </form>
+    <p class="auth-switch"><a href="/forgot-password.html">Forgot password?</a></p>
+    <p class="hint">Need an account? <a href="/request-access.html">Request access</a></p>
+  </section>
+  <p class="auth-foot"><a href="/">Back to TNS Help Desk</a><span><a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a></span></p>
+</main>
+<script src="/js/api-client.js"></script><script src="/js/password-visibility.js?v=20261012-1"></script><script src="/js/login.js?v=20261013-1"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+# Local run with a real PostgreSQL, the same database type used in Azure.
+#   docker compose up --build      then open http://localhost:8000
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: issuedesk
+      POSTGRES_PASSWORD: issuedesk
+      POSTGRES_DB: issuedesk
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U issuedesk"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://issuedesk:issuedesk@db:5432/issuedesk
+      AUTH_MODE: password
+      RUN_BACKGROUND_WORKERS: "0"
+      DB_POOL_SIZE: "5"
+      DB_MAX_OVERFLOW: "2"
+      SEED_DEMO: "0"
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      ALLOWED_EMAIL_DOMAIN: ${ALLOWED_EMAIL_DOMAIN:-}
+      APP_URL: ${APP_URL:-http://127.0.0.1:8000}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_SENDER: ${MAIL_SENDER:-}
+      GOOGLE_SHEETS_SPREADSHEET_ID: ${GOOGLE_SHEETS_SPREADSHEET_ID:-}
+      GOOGLE_SHEETS_APPS_SCRIPT_URL: ${GOOGLE_SHEETS_APPS_SCRIPT_URL:-}
+      GOOGLE_SHEETS_APPS_SCRIPT_TOKEN: ${GOOGLE_SHEETS_APPS_SCRIPT_TOKEN:-}
+      GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE: ${GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE:-}
+      GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON: ${GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON:-}
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://issuedesk:issuedesk@db:5432/issuedesk
+      AUTH_MODE: password
+      RUN_BACKGROUND_WORKERS: "1"
+      SEED_DEMO: "0"
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      ALLOWED_EMAIL_DOMAIN: ${ALLOWED_EMAIL_DOMAIN:-}
+      APP_URL: ${APP_URL:-http://127.0.0.1:8000}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_SENDER: ${MAIL_SENDER:-}
+      GOOGLE_SHEETS_SPREADSHEET_ID: ${GOOGLE_SHEETS_SPREADSHEET_ID:-}
+      GOOGLE_SHEETS_APPS_SCRIPT_URL: ${GOOGLE_SHEETS_APPS_SCRIPT_URL:-}
+      GOOGLE_SHEETS_APPS_SCRIPT_TOKEN: ${GOOGLE_SHEETS_APPS_SCRIPT_TOKEN:-}
+      GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE: ${GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE:-}
+      GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON: ${GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON:-}
+
+volumes:
+  dbdata:

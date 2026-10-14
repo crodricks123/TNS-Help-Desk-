@@ -1,0 +1,58 @@
+"""Start the local help desk without launching a duplicate server."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+from urllib.error import URLError
+from urllib.request import urlopen
+
+
+HOST = "127.0.0.1"
+PORT = 8000
+BASE_URL = f"http://{HOST}:{PORT}"
+
+# This launcher is explicitly for local use. Provision the test logins in the
+# configured database before serving so SQLite and PostgreSQL behave alike.
+os.environ["AUTH_MODE"] = "password"
+os.environ["SEED_LOCAL_TEST_ACCOUNTS"] = "1"
+os.environ["RUN_BACKGROUND_WORKERS"] = "0"
+
+
+def existing_help_desk() -> bool:
+    """Return True when this app already serves the local port."""
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        if probe.connect_ex((HOST, PORT)) != 0:
+            return False
+
+    try:
+        with urlopen(f"{BASE_URL}/api/health", timeout=2) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+            if response.status == 200 and payload.get("status") == "ok":
+                print(f"TNS Help Desk is already running at {BASE_URL}")
+                print("Open that address. To restart or change its database, stop the existing server first (Ctrl+C in its terminal).")
+                return True
+    except (OSError, ValueError, URLError):
+        pass
+
+    raise SystemExit(
+        f"Port {PORT} is already occupied by another application. "
+        "Close that application or free the port, then run this launcher again."
+    )
+
+
+def run_server() -> None:
+    if existing_help_desk():
+        return
+
+    import uvicorn
+
+    print(f"Starting TNS Help Desk at {BASE_URL}")
+    print("Keep this window open while using the application; press Ctrl+C to stop it.")
+    uvicorn.run("app.main:app", host=HOST, port=PORT)
+
+
+if __name__ == "__main__":
+    run_server()

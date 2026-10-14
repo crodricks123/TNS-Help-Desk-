@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "TNS Help Desk (local test)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["app.main:app", "--host", "127.0.0.1", "--port", "8000"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "AUTH_MODE": "password",
+        "SEED_DEMO": "0",
+        "SEED_LOCAL_TEST_ACCOUNTS": "1",
+        "RUN_BACKGROUND_WORKERS": "0"
+      },
+      "console": "integratedTerminal"
+    }
+  ]
+}

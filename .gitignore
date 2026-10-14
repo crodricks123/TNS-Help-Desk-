@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+*.db
+__pycache__/
+.pytest_cache/
+.venv/
+*.zip
+*service-account*.json
+google-credentials*.json

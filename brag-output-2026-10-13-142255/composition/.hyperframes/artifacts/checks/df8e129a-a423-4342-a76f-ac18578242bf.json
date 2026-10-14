@@ -1,0 +1,88 @@
+{
+  "ok": true,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "duration": 24,
+    "samples": [
+      1.5,
+      5.5,
+      10.5,
+      16.5,
+      22
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 0,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      1.5,
+      5.5,
+      10.5,
+      16.5,
+      22
+    ],
+    "checked": 117,
+    "passed": 117
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": true,
+    "files": [
+      ".hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-00-at-1.5s.png",
+      ".hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-01-at-5.5s.png",
+      ".hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-02-at-10.5s.png",
+      ".hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-03-at-16.5s.png",
+      ".hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-04-at-22.0s.png"
+    ],
+    "times": [
+      1.5,
+      5.5,
+      10.5,
+      16.5,
+      22
+    ],
+    "findingFiles": []
+  }
+}

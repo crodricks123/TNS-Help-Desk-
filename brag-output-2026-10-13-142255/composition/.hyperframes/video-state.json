@@ -1,0 +1,725 @@
+{
+  "version": 1,
+  "historyId": "51cb26cf-18cf-4c72-a958-452c91eb7827",
+  "currentRevision": "b1cb7d9a-6000-403f-95bb-66d611af4414",
+  "pendingChanges": false,
+  "files": {
+    "AGENTS.md": {
+      "hash": "1d4f0c8ca2507b94fd7c9df709fff01416adbd51a0f922b9d6ed2f40129147d5",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\1d\\1d4f0c8ca2507b94fd7c9df709fff01416adbd51a0f922b9d6ed2f40129147d5"
+    },
+    "CLAUDE.md": {
+      "hash": "1d4f0c8ca2507b94fd7c9df709fff01416adbd51a0f922b9d6ed2f40129147d5",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\1d\\1d4f0c8ca2507b94fd7c9df709fff01416adbd51a0f922b9d6ed2f40129147d5"
+    },
+    "generate_audio.py": {
+      "hash": "6508d1087088fd6896a73f1382cc20f5cc74bce915d508975c407d0e8d378614",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\65\\6508d1087088fd6896a73f1382cc20f5cc74bce915d508975c407d0e8d378614"
+    },
+    "hyperframes.json": {
+      "hash": "53dbce1e19aa713cbb12ee0bc4d206143b45ab15e6ffbfcaa8f69572d4d24d50",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\53\\53dbce1e19aa713cbb12ee0bc4d206143b45ab15e6ffbfcaa8f69572d4d24d50"
+    },
+    "index.html": {
+      "hash": "64f14ec30cb9d6c74b26da2ffc26c65666da753404b879f2021a965641df9e9e",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\64\\64f14ec30cb9d6c74b26da2ffc26c65666da753404b879f2021a965641df9e9e"
+    },
+    "meta.json": {
+      "hash": "d1411bdd8373a7392b2540e800023dde7bceebe31ac3576705fa7445bc6a0163",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\d1\\d1411bdd8373a7392b2540e800023dde7bceebe31ac3576705fa7445bc6a0163"
+    },
+    "package-lock.json": {
+      "hash": "0bb9639b5026a4002e9dff3cae27f72635289b8c1de91e3ecc1094a6c6edb268",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\0b\\0bb9639b5026a4002e9dff3cae27f72635289b8c1de91e3ecc1094a6c6edb268"
+    },
+    "package.json": {
+      "hash": "a24b363bbf966ba7520f217b26ae1a2119da79f2b072d65e908e6e55e69e4c91",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\a2\\a24b363bbf966ba7520f217b26ae1a2119da79f2b072d65e908e6e55e69e4c91"
+    },
+    "assets/ambient-bed.wav": {
+      "hash": "814fbca42ce7856ca7176a754ccd6d90a37cda912bba263f3a68fed4ecff2847",
+      "content": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\81\\814fbca42ce7856ca7176a754ccd6d90a37cda912bba263f3a68fed4ecff2847"
+    }
+  },
+  "revisions": {
+    "a0127fe4-3a45-4dca-a330-5b446ce2f9a0": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1791882593643,
+      "endedAt": 1791882593645,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\8a\\8a73203dfb4967e79ef35978f037b7c750590e4f07844f28e6af05c79cf9d018",
+          "after": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\9a\\9a15c6b63cef3a566297188ad24a8f3874cbf62134b006864405d1901d3c8c81"
+        }
+      }
+    },
+    "1293f941-f2d1-41e4-96b5-927950e0263d": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1791882734902,
+      "endedAt": 1791882734904,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\9a\\9a15c6b63cef3a566297188ad24a8f3874cbf62134b006864405d1901d3c8c81",
+          "after": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\79\\7938a2e8ff9a38c8d57dcf0cb641b1f4fb76f0d55d81f354aaaa22598e996581"
+        }
+      }
+    },
+    "c1402897-2e52-4b92-96ab-18040d13691f": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1791882874100,
+      "endedAt": 1791882874102,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\79\\7938a2e8ff9a38c8d57dcf0cb641b1f4fb76f0d55d81f354aaaa22598e996581",
+          "after": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\49\\49eb549a32ebb36e43bd859a9c0859336a0934bc3c3fdabaf036344a72247437"
+        }
+      }
+    },
+    "b1cb7d9a-6000-403f-95bb-66d611af4414": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1791883333678,
+      "endedAt": 1791883333684,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\49\\49eb549a32ebb36e43bd859a9c0859336a0934bc3c3fdabaf036344a72247437",
+          "after": "C:\\Users\\Admin\\.cache\\hyperframes\\history\\51cb26cf-18cf-4c72-a958-452c91eb7827\\blobs\\64\\64f14ec30cb9d6c74b26da2ffc26c65666da753404b879f2021a965641df9e9e"
+        }
+      }
+    }
+  },
+  "checks": {
+    "latest": {
+      "revision": "b1cb7d9a-6000-403f-95bb-66d611af4414",
+      "id": "7f5310e7-c868-4fe0-a16a-db92f80592b5"
+    },
+    "revisions": {
+      "a0127fe4-3a45-4dca-a330-5b446ce2f9a0": [
+        {
+          "id": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5",
+          "scope": "project",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "at": [
+                1.5,
+                5.5,
+                10.5,
+                16.5,
+                22
+              ],
+              "atTransitions": true,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 20000,
+              "contrast": true,
+              "strict": false,
+              "snapshots": true,
+              "browserGpuMode": "auto"
+            }
+          },
+          "createdAt": 1791882640063,
+          "contentHash": "6756158ff85b3e251369633021bdf5bae4cd98c85c6ae58e9ac5e836b5f9495b",
+          "revision": "a0127fe4-3a45-4dca-a330-5b446ce2f9a0",
+          "inputFingerprint": "e5bddc9b170d0b5eec7ff7581ac4a4a78e7721beeaef1019c2e5062150440c78",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        }
+      ],
+      "1293f941-f2d1-41e4-96b5-927950e0263d": [
+        {
+          "id": "c609a5a7-bd17-4209-b4c4-18e0b543389c",
+          "scope": "project",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "at": [
+                1.5,
+                5.5,
+                10.5,
+                16.5,
+                22
+              ],
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 20000,
+              "contrast": true,
+              "strict": false,
+              "snapshots": true,
+              "browserGpuMode": "auto"
+            }
+          },
+          "createdAt": 1791882747430,
+          "contentHash": "0cb3bcfbfdb4ad9f2ac03e72714f61b4b87d24994e99a40d45a7cae5eb2e6a3b",
+          "revision": "1293f941-f2d1-41e4-96b5-927950e0263d",
+          "inputFingerprint": "3e698c054a0a69bef70f23d2f5bda634622b4c58487b5d53d9b146dd76b2dbaa",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        }
+      ],
+      "c1402897-2e52-4b92-96ab-18040d13691f": [
+        {
+          "id": "df8e129a-a423-4342-a76f-ac18578242bf",
+          "scope": "project",
+          "report": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\checks\\df8e129a-a423-4342-a76f-ac18578242bf.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "at": [
+                1.5,
+                5.5,
+                10.5,
+                16.5,
+                22
+              ],
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 20000,
+              "contrast": true,
+              "strict": false,
+              "snapshots": true,
+              "browserGpuMode": "auto"
+            }
+          },
+          "createdAt": 1791882887267,
+          "contentHash": "a28005ff1fa36b2d8bc3c6abd067e2159ea669af8c5516b6b908b58495894731",
+          "revision": "c1402897-2e52-4b92-96ab-18040d13691f",
+          "inputFingerprint": "21110ed228e475746709674e8c060f6005493b630585a093ae2c4eb525aebf5b",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "b1cb7d9a-6000-403f-95bb-66d611af4414": [
+        {
+          "id": "bb6e52c7-c981-4fb9-8f06-9ca32f4a615d",
+          "scope": "project",
+          "report": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\checks\\bb6e52c7-c981-4fb9-8f06-9ca32f4a615d.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "at": [
+                1.5,
+                5.5,
+                10.5,
+                16.5,
+                22
+              ],
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 20000,
+              "contrast": true,
+              "strict": false,
+              "snapshots": false,
+              "browserGpuMode": "auto"
+            }
+          },
+          "createdAt": 1791883356885,
+          "contentHash": "0f5c985751512efbe32666ad776b7f52136c72ba5cc06b77c6b73dbf149b4fc6",
+          "revision": "b1cb7d9a-6000-403f-95bb-66d611af4414",
+          "inputFingerprint": "f945912b2cba4c85dae48b78e3167d214f949c649df008a8bac124773387c2c3",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "id": "7f5310e7-c868-4fe0-a16a-db92f80592b5",
+          "scope": "project",
+          "report": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\checks\\7f5310e7-c868-4fe0-a16a-db92f80592b5.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "at": [
+                0.2
+              ],
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 20000,
+              "contrast": true,
+              "strict": false,
+              "snapshots": true,
+              "browserGpuMode": "auto"
+            }
+          },
+          "createdAt": 1791883717948,
+          "contentHash": "0ebfc9cc9bc3bf73dc6d9d3df30ea56b301de441a033e08f44ddbe7d466cf976",
+          "revision": "b1cb7d9a-6000-403f-95bb-66d611af4414",
+          "inputFingerprint": "f945912b2cba4c85dae48b78e3167d214f949c649df008a8bac124773387c2c3",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ]
+    },
+    "unversioned": [
+      {
+        "id": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a",
+        "scope": "project",
+        "report": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\checks\\f8aa273f-b12e-47df-ae00-51a5f9f97f6a.json",
+        "metadata": {
+          "ok": true,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "at": [
+              1.5,
+              5.5,
+              10.5,
+              16.5,
+              22
+            ],
+            "atTransitions": true,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 20000,
+            "contrast": true,
+            "strict": false,
+            "snapshots": true,
+            "browserGpuMode": "auto"
+          }
+        },
+        "createdAt": 1791882539413,
+        "contentHash": "839bfa32b92d20a262a48adc477433cf9e2e91fab308a1f42d6fd0b74dda96dc",
+        "revision": null,
+        "inputFingerprint": "6799f4a013afb74eaba1e43feb0461f2ba0c8b13d9de99813fcaf0c047f251a8",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "snapshots": {
+    "latest": {
+      "revision": "b1cb7d9a-6000-403f-95bb-66d611af4414",
+      "id": "7f5310e7-c868-4fe0-a16a-db92f80592b5-0"
+    },
+    "revisions": {
+      "a0127fe4-3a45-4dca-a330-5b446ce2f9a0": [
+        {
+          "id": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5-0",
+          "scope": "full",
+          "time": 0,
+          "metadata": {
+            "checkId": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882640063,
+          "contentHash": "0a92ec680b1de365f8b093123613acdaa981a7c9367d167b882328d423f18d0d",
+          "revision": "a0127fe4-3a45-4dca-a330-5b446ce2f9a0",
+          "inputFingerprint": "e5bddc9b170d0b5eec7ff7581ac4a4a78e7721beeaef1019c2e5062150440c78",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        },
+        {
+          "id": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5-1",
+          "scope": "full",
+          "time": 3.185,
+          "metadata": {
+            "checkId": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882640063,
+          "contentHash": "e80b469d2aba9baff9816eabbc51d44cfa4347c5bf2e1a13afbf0f46f73c243e",
+          "revision": "a0127fe4-3a45-4dca-a330-5b446ce2f9a0",
+          "inputFingerprint": "e5bddc9b170d0b5eec7ff7581ac4a4a78e7721beeaef1019c2e5062150440c78",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        },
+        {
+          "id": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5-2",
+          "scope": "full",
+          "time": 8.375,
+          "metadata": {
+            "checkId": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882640064,
+          "contentHash": "54e70547891ddf0b4b75f85a8c5d47de190ffee4c01b00588250e6c5770b8663",
+          "revision": "a0127fe4-3a45-4dca-a330-5b446ce2f9a0",
+          "inputFingerprint": "e5bddc9b170d0b5eec7ff7581ac4a4a78e7721beeaef1019c2e5062150440c78",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        },
+        {
+          "id": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5-3",
+          "scope": "full",
+          "time": 13.745,
+          "metadata": {
+            "checkId": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882640064,
+          "contentHash": "a18f5a936e85391e91e58ffb57fd92d6867bc22dea9d281931674a6e37a389f0",
+          "revision": "a0127fe4-3a45-4dca-a330-5b446ce2f9a0",
+          "inputFingerprint": "e5bddc9b170d0b5eec7ff7581ac4a4a78e7721beeaef1019c2e5062150440c78",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        },
+        {
+          "id": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5-4",
+          "scope": "full",
+          "time": 23.8,
+          "metadata": {
+            "checkId": "bb415ba0-5867-4c68-a8fa-a13f7cc73bc5",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882640064,
+          "contentHash": "a76b3a71cef7077d69b37148bbd482155c6c0f8571e8063b54245fb36d7aa6c0",
+          "revision": "a0127fe4-3a45-4dca-a330-5b446ce2f9a0",
+          "inputFingerprint": "e5bddc9b170d0b5eec7ff7581ac4a4a78e7721beeaef1019c2e5062150440c78",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        }
+      ],
+      "1293f941-f2d1-41e4-96b5-927950e0263d": [
+        {
+          "id": "c609a5a7-bd17-4209-b4c4-18e0b543389c-0",
+          "scope": "full",
+          "time": 1.5,
+          "metadata": {
+            "checkId": "c609a5a7-bd17-4209-b4c4-18e0b543389c",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882747430,
+          "contentHash": "aed935f1c56064955413b7116b3c4e74ab163893742107a4c6c5e493f5d62f98",
+          "revision": "1293f941-f2d1-41e4-96b5-927950e0263d",
+          "inputFingerprint": "3e698c054a0a69bef70f23d2f5bda634622b4c58487b5d53d9b146dd76b2dbaa",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        },
+        {
+          "id": "c609a5a7-bd17-4209-b4c4-18e0b543389c-1",
+          "scope": "full",
+          "time": 5.5,
+          "metadata": {
+            "checkId": "c609a5a7-bd17-4209-b4c4-18e0b543389c",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882747430,
+          "contentHash": "03b17d57c466a410a741ba01aa7ee2782c67e3232abc54f4436cdf30c925e7ed",
+          "revision": "1293f941-f2d1-41e4-96b5-927950e0263d",
+          "inputFingerprint": "3e698c054a0a69bef70f23d2f5bda634622b4c58487b5d53d9b146dd76b2dbaa",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        },
+        {
+          "id": "c609a5a7-bd17-4209-b4c4-18e0b543389c-2",
+          "scope": "full",
+          "time": 10.5,
+          "metadata": {
+            "checkId": "c609a5a7-bd17-4209-b4c4-18e0b543389c",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882747430,
+          "contentHash": "df57550de878b357b402a54888b6f84998ba0bd5b45288c232ea2f0613ac9e30",
+          "revision": "1293f941-f2d1-41e4-96b5-927950e0263d",
+          "inputFingerprint": "3e698c054a0a69bef70f23d2f5bda634622b4c58487b5d53d9b146dd76b2dbaa",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        },
+        {
+          "id": "c609a5a7-bd17-4209-b4c4-18e0b543389c-3",
+          "scope": "full",
+          "time": 16.5,
+          "metadata": {
+            "checkId": "c609a5a7-bd17-4209-b4c4-18e0b543389c",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882747431,
+          "contentHash": "fb6f7ce25b34016ab0718353f14fca3e52d7dcbcf9c680e81f055caa6be9e9cc",
+          "revision": "1293f941-f2d1-41e4-96b5-927950e0263d",
+          "inputFingerprint": "3e698c054a0a69bef70f23d2f5bda634622b4c58487b5d53d9b146dd76b2dbaa",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        },
+        {
+          "id": "c609a5a7-bd17-4209-b4c4-18e0b543389c-4",
+          "scope": "full",
+          "time": 22,
+          "metadata": {
+            "checkId": "c609a5a7-bd17-4209-b4c4-18e0b543389c",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882747431,
+          "contentHash": "c83e20fd970a25b594a8adfaebe57abe3fb8f408d10f35821e574c39f1dcbfb7",
+          "revision": "1293f941-f2d1-41e4-96b5-927950e0263d",
+          "inputFingerprint": "3e698c054a0a69bef70f23d2f5bda634622b4c58487b5d53d9b146dd76b2dbaa",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "80785f9a-99a0-47cd-94f4-6181c3da4fba"
+        }
+      ],
+      "c1402897-2e52-4b92-96ab-18040d13691f": [
+        {
+          "id": "df8e129a-a423-4342-a76f-ac18578242bf-0",
+          "scope": "full",
+          "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-00-at-1.5s.png",
+          "time": 1.5,
+          "metadata": {
+            "checkId": "df8e129a-a423-4342-a76f-ac18578242bf",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882887267,
+          "contentHash": "aed935f1c56064955413b7116b3c4e74ab163893742107a4c6c5e493f5d62f98",
+          "revision": "c1402897-2e52-4b92-96ab-18040d13691f",
+          "inputFingerprint": "21110ed228e475746709674e8c060f6005493b630585a093ae2c4eb525aebf5b",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "id": "df8e129a-a423-4342-a76f-ac18578242bf-1",
+          "scope": "full",
+          "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-01-at-5.5s.png",
+          "time": 5.5,
+          "metadata": {
+            "checkId": "df8e129a-a423-4342-a76f-ac18578242bf",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882887268,
+          "contentHash": "03b17d57c466a410a741ba01aa7ee2782c67e3232abc54f4436cdf30c925e7ed",
+          "revision": "c1402897-2e52-4b92-96ab-18040d13691f",
+          "inputFingerprint": "21110ed228e475746709674e8c060f6005493b630585a093ae2c4eb525aebf5b",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "id": "df8e129a-a423-4342-a76f-ac18578242bf-2",
+          "scope": "full",
+          "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-02-at-10.5s.png",
+          "time": 10.5,
+          "metadata": {
+            "checkId": "df8e129a-a423-4342-a76f-ac18578242bf",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882887268,
+          "contentHash": "aaf33016afaabbea650524c6390742185d2f600d28d6c3bb956b1a8afa3049df",
+          "revision": "c1402897-2e52-4b92-96ab-18040d13691f",
+          "inputFingerprint": "21110ed228e475746709674e8c060f6005493b630585a093ae2c4eb525aebf5b",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "id": "df8e129a-a423-4342-a76f-ac18578242bf-3",
+          "scope": "full",
+          "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-03-at-16.5s.png",
+          "time": 16.5,
+          "metadata": {
+            "checkId": "df8e129a-a423-4342-a76f-ac18578242bf",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882887269,
+          "contentHash": "cd9de70a3b2dbdd54c542fa39def6ead238200bc52abeaf781363501935fb487",
+          "revision": "c1402897-2e52-4b92-96ab-18040d13691f",
+          "inputFingerprint": "21110ed228e475746709674e8c060f6005493b630585a093ae2c4eb525aebf5b",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "id": "df8e129a-a423-4342-a76f-ac18578242bf-4",
+          "scope": "full",
+          "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\da8c227d-b188-40ff-bced-24835990d4f0\\frame-04-at-22.0s.png",
+          "time": 22,
+          "metadata": {
+            "checkId": "df8e129a-a423-4342-a76f-ac18578242bf",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791882887270,
+          "contentHash": "c83e20fd970a25b594a8adfaebe57abe3fb8f408d10f35821e574c39f1dcbfb7",
+          "revision": "c1402897-2e52-4b92-96ab-18040d13691f",
+          "inputFingerprint": "21110ed228e475746709674e8c060f6005493b630585a093ae2c4eb525aebf5b",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "b1cb7d9a-6000-403f-95bb-66d611af4414": [
+        {
+          "id": "7f5310e7-c868-4fe0-a16a-db92f80592b5-0",
+          "scope": "full",
+          "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\84a58ec8-28e7-451a-90b5-2d7fcb3ac0b0\\frame-00-at-0.2s.png",
+          "time": 0.2,
+          "metadata": {
+            "checkId": "7f5310e7-c868-4fe0-a16a-db92f80592b5",
+            "width": 1280,
+            "height": 720
+          },
+          "createdAt": 1791883717948,
+          "contentHash": "c7899bfe63d363c593cb36dbade3a20fd81b6d60a79710a779f90a64bd62c345",
+          "revision": "b1cb7d9a-6000-403f-95bb-66d611af4414",
+          "inputFingerprint": "f945912b2cba4c85dae48b78e3167d214f949c649df008a8bac124773387c2c3",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ]
+    },
+    "unversioned": [
+      {
+        "id": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a-0",
+        "scope": "full",
+        "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\054352a4-2d2b-404e-932d-fa575dea04b1\\frame-00-at-0.0s.png",
+        "time": 0,
+        "metadata": {
+          "checkId": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a",
+          "width": 1280,
+          "height": 720
+        },
+        "createdAt": 1791882539413,
+        "contentHash": "ab01c195cec992c2e2035c63369d2e70e3758295986518c7f392429b063c3148",
+        "revision": null,
+        "inputFingerprint": "6799f4a013afb74eaba1e43feb0461f2ba0c8b13d9de99813fcaf0c047f251a8",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "id": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a-1",
+        "scope": "full",
+        "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\054352a4-2d2b-404e-932d-fa575dea04b1\\frame-01-at-3.2s.png",
+        "time": 3.185,
+        "metadata": {
+          "checkId": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a",
+          "width": 1280,
+          "height": 720
+        },
+        "createdAt": 1791882539413,
+        "contentHash": "09e6e8151b54d330ce7815623e64a032b1326b59f36d0acf6250915c92c1b614",
+        "revision": null,
+        "inputFingerprint": "6799f4a013afb74eaba1e43feb0461f2ba0c8b13d9de99813fcaf0c047f251a8",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "id": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a-2",
+        "scope": "full",
+        "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\054352a4-2d2b-404e-932d-fa575dea04b1\\frame-02-at-8.4s.png",
+        "time": 8.375,
+        "metadata": {
+          "checkId": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a",
+          "width": 1280,
+          "height": 720
+        },
+        "createdAt": 1791882539413,
+        "contentHash": "30d817a522b14f4eb702b5780e61d3157c219e1d63b91a203c223425131385e3",
+        "revision": null,
+        "inputFingerprint": "6799f4a013afb74eaba1e43feb0461f2ba0c8b13d9de99813fcaf0c047f251a8",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "id": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a-3",
+        "scope": "full",
+        "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\054352a4-2d2b-404e-932d-fa575dea04b1\\frame-03-at-13.7s.png",
+        "time": 13.745,
+        "metadata": {
+          "checkId": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a",
+          "width": 1280,
+          "height": 720
+        },
+        "createdAt": 1791882539413,
+        "contentHash": "ef66122f9830c9b3a58ef1b147a933ab66b1a91bb4a85eefa49377db98541c4e",
+        "revision": null,
+        "inputFingerprint": "6799f4a013afb74eaba1e43feb0461f2ba0c8b13d9de99813fcaf0c047f251a8",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "id": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a-4",
+        "scope": "full",
+        "image": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\composition\\.hyperframes\\artifacts\\snapshots\\054352a4-2d2b-404e-932d-fa575dea04b1\\frame-04-at-23.8s.png",
+        "time": 23.8,
+        "metadata": {
+          "checkId": "f8aa273f-b12e-47df-ae00-51a5f9f97f6a",
+          "width": 1280,
+          "height": 720
+        },
+        "createdAt": 1791882539413,
+        "contentHash": "a76b3a71cef7077d69b37148bbd482155c6c0f8571e8063b54245fb36d7aa6c0",
+        "revision": null,
+        "inputFingerprint": "6799f4a013afb74eaba1e43feb0461f2ba0c8b13d9de99813fcaf0c047f251a8",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "renders": {
+    "latest": {
+      "id": "b168573d-d7dd-44bc-91ad-289c5f33910f",
+      "completedAt": 1791883644810,
+      "output": "C:\\Users\\Admin\\Downloads\\issue-desk-azure (1)\\issue-desk-azure\\brag-output-2026-10-13-142255\\brag.mp4",
+      "status": "completed",
+      "revision": "b1cb7d9a-6000-403f-95bb-66d611af4414"
+    },
+    "retainedRevisions": [
+      "b1cb7d9a-6000-403f-95bb-66d611af4414",
+      "c1402897-2e52-4b92-96ab-18040d13691f"
+    ]
+  },
+  "pendingArtifactCleanup": []
+}

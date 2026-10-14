@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1280, height=720" />
+    <title>TNS Help Desk — project overview</title>
+    <script src="./node_modules/gsap/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --paper: #f5f4ef;
+        --surface: #fbfcf9;
+        --surface-2: #edf1ed;
+        --ink: #1b3343;
+        --muted: #536671;
+        --blue: #285d78;
+        --blue-soft: #e5eceb;
+        --line: #d9e0dd;
+        --green: #176b47;
+        --amber: #875100;
+        --shadow: 0 18px 45px rgba(27, 51, 67, .11);
+        font-family: "Segoe UI", Arial, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: var(--paper); }
+      body { color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--paper); }
+      .ambient { position: absolute; border: 2px solid rgba(40, 93, 120, .17); border-radius: 50%; pointer-events: none; }
+      .ambient.one { width: 590px; height: 590px; right: -250px; top: -260px; }
+      .ambient.two { width: 440px; height: 440px; right: -170px; top: -180px; border-color: rgba(40, 93, 120, .11); }
+      .ambient.three { width: 700px; height: 2px; right: -110px; bottom: 91px; border: 0; border-radius: 0; background: var(--line); }
+      .brandbar { position: absolute; z-index: 1000; top: 34px; left: 64px; right: 64px; display: flex; align-items: center; justify-content: space-between; }
+      .brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 750; letter-spacing: .06em; }
+      .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: white; background: var(--blue); font-size: 16px; }
+      .brand-note { color: var(--muted); font-size: 16px; letter-spacing: .02em; }
+      .scene { position: absolute; inset: 0; width: 100%; height: 100%; padding: 103px 64px 48px; opacity: 0; }
+      #scene-one-organization { opacity: 1; }
+      .scene-inner { width: 100%; height: 100%; }
+      .kicker { margin: 0 0 15px; color: var(--blue); font-size: 18px; font-weight: 800; letter-spacing: .17em; text-transform: uppercase; }
+      h1, h2, h3, p { margin-top: 0; }
+      h1 { max-width: 710px; margin-bottom: 20px; font-size: 68px; line-height: 1.04; letter-spacing: -.045em; font-weight: 750; }
+      h2 { margin-bottom: 14px; font-size: 45px; line-height: 1.08; letter-spacing: -.035em; }
+      h3 { margin-bottom: 11px; font-size: 25px; line-height: 1.18; letter-spacing: -.02em; }
+      .lead { max-width: 540px; color: var(--muted); font-size: 26px; line-height: 1.4; }
+      .small { color: var(--muted); font-size: 18px; line-height: 1.35; }
+      .micro { color: var(--muted); font-size: 16px; line-height: 1.3; }
+      .pill { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 5px 13px; border: 2px solid var(--line); border-radius: 99px; background: var(--surface); color: var(--ink); font-size: 16px; font-weight: 650; white-space: nowrap; }
+      .pill.blue { color: var(--blue); border-color: rgba(40,93,120,.32); background: var(--blue-soft); }
+      .pill.green { color: var(--green); border-color: rgba(23,107,71,.24); background: #e9f6ef; }
+      .pill.amber { color: var(--amber); border-color: rgba(135,81,0,.2); background: #fff4df; }
+      .panel { border: 2px solid var(--line); border-radius: 19px; background: var(--surface); box-shadow: var(--shadow); }
+      .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 19px 23px; border-bottom: 2px solid var(--line); }
+      .panel-body { padding: 23px; }
+      .row { display: flex; align-items: center; gap: 14px; }
+      .between { justify-content: space-between; }
+      .rule { height: 2px; width: 100%; background: var(--line); }
+      .scene1 { display: grid; grid-template-columns: 1fr 470px; align-items: center; gap: 44px; }
+      .scene1 h1 { font-size: 77px; }
+      .dept-stack { display: grid; gap: 12px; padding: 24px; border-radius: 22px; background: var(--surface-2); border: 2px solid var(--line); }
+      .dept { display: flex; align-items: center; justify-content: space-between; min-height: 54px; padding: 0 17px; border: 2px solid var(--line); border-radius: 13px; background: var(--surface); font-size: 20px; font-weight: 650; }
+      .dept span:last-child { color: var(--blue); font-size: 16px; }
+      .queue-destination { display: flex; align-items: center; gap: 14px; margin-top: 5px; padding: 14px 17px; border-radius: 14px; color: white; background: var(--blue); font-size: 20px; font-weight: 700; }
+      .queue-destination .brand-mark { color: var(--blue); background: white; }
+      .scene2 { display: grid; grid-template-columns: 420px 1fr; align-items: center; gap: 54px; }
+      .searchbox { display: flex; align-items: center; gap: 13px; margin: 22px 0 16px; padding: 18px 19px; border: 2px solid var(--line); border-radius: 14px; background: white; color: var(--muted); font-size: 20px; }
+      .search-icon { width: 21px; height: 21px; border: 3px solid var(--blue); border-radius: 50%; position: relative; flex: none; }
+      .search-icon::after { content: ""; position: absolute; right: -8px; bottom: -5px; width: 9px; height: 3px; border-radius: 4px; background: var(--blue); transform: rotate(47deg); }
+      .help-result { display: flex; align-items: center; gap: 13px; margin-bottom: 18px; padding: 15px; border-radius: 13px; background: var(--blue-soft); font-size: 19px; font-weight: 650; }
+      .check { width: 25px; height: 25px; display: grid; place-items: center; flex: none; color: white; background: var(--green); border-radius: 50%; font-size: 15px; }
+      .login-chip { margin-top: 23px; padding: 14px 16px; border-left: 4px solid var(--blue); background: rgba(229,236,235,.7); font-size: 17px; line-height: 1.35; }
+      .ticket-form { min-height: 406px; }
+      .form-field { margin-bottom: 17px; }
+      .form-label { margin-bottom: 7px; color: var(--muted); font-size: 16px; font-weight: 700; }
+      .form-value { min-height: 44px; display: flex; align-items: center; padding: 0 13px; border: 2px solid var(--line); border-radius: 9px; color: var(--ink); background: white; font-size: 17px; }
+      .context-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+      .context-grid span { padding: 9px 10px; border-radius: 8px; background: var(--surface-2); color: var(--muted); font-size: 15px; font-weight: 650; }
+      .scene3 { display: grid; grid-template-columns: 490px 1fr; align-items: center; gap: 34px; }
+      .ticket-title { margin: 18px 0 13px; font-size: 31px; line-height: 1.17; font-weight: 730; letter-spacing: -.02em; }
+      .routing { padding: 25px 28px; }
+      .route-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 21px; }
+      .route-factor { min-height: 84px; display: flex; align-items: center; gap: 12px; padding: 13px; border: 2px solid var(--line); border-radius: 13px; background: #fff; }
+      .factor-icon { width: 34px; height: 34px; display: grid; place-items: center; flex: none; border-radius: 10px; color: white; background: var(--blue); font-size: 18px; font-weight: 800; }
+      .route-factor strong { display: block; font-size: 18px; }
+      .route-factor small { display: block; margin-top: 3px; color: var(--muted); font-size: 15px; }
+      .route-result { display: flex; align-items: center; gap: 13px; margin-top: 18px; padding: 15px 16px; border-radius: 13px; color: var(--green); background: #e9f6ef; font-size: 18px; font-weight: 700; }
+      .scene4 { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 36px; }
+      .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 21px; }
+      .role-card { min-height: 101px; padding: 15px 16px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
+      .role-card strong { display: block; margin-bottom: 5px; font-size: 18px; }
+      .role-card span { color: var(--muted); font-size: 15px; line-height: 1.3; }
+      .history { position: relative; margin: 18px 0 0 8px; padding-left: 22px; border-left: 3px solid var(--line); }
+      .history-event { position: relative; margin: 0 0 16px; color: var(--muted); font-size: 16px; line-height: 1.28; }
+      .history-event::before { content: ""; position: absolute; left: -31px; top: 3px; width: 14px; height: 14px; border: 3px solid var(--surface); border-radius: 50%; background: var(--blue); }
+      .history-event strong { display: block; margin-bottom: 2px; color: var(--ink); font-size: 17px; }
+      .stage-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 19px; }
+      .stage { padding: 7px 11px; border-radius: 8px; background: var(--surface-2); color: var(--muted); font-size: 15px; font-weight: 700; }
+      .stage.active { color: var(--blue); background: var(--blue-soft); }
+      .scene5 { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 40px; }
+      .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .report-card { min-height: 148px; padding: 17px; border: 2px solid var(--line); border-radius: 15px; background: var(--surface); box-shadow: var(--shadow); }
+      .report-title { margin-bottom: 16px; font-size: 17px; font-weight: 750; }
+      .bar-row { display: flex; align-items: center; gap: 9px; margin: 9px 0; color: var(--muted); font-size: 14px; }
+      .bar { height: 10px; flex: 1; overflow: hidden; border-radius: 99px; background: var(--surface-2); }
+      .bar i { height: 100%; display: block; border-radius: inherit; background: var(--blue); }
+      .scene5 h2 { max-width: 540px; font-size: 51px; }
+      .closing-line { max-width: 520px; margin: 13px 0 23px; color: var(--muted); font-size: 22px; line-height: 1.35; }
+      .footer-chips { display: flex; flex-wrap: wrap; gap: 9px; }
+      .illustrative { margin-top: 12px; color: var(--muted); font-size: 14px; }
+      .motion-rule { position: absolute; left: 64px; bottom: 35px; width: 54px; height: 4px; border-radius: 4px; background: var(--blue); transform-origin: left; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-duration="24" data-fps="24" data-width="1280" data-height="720">
+      <div class="ambient one" data-layout-allow-overflow aria-hidden="true"></div>
+      <div class="ambient two" data-layout-allow-overflow aria-hidden="true"></div>
+      <div class="ambient three" data-layout-allow-overflow aria-hidden="true"></div>
+      <header class="brandbar"><div class="brand"><span class="brand-mark">T</span><span>TNS HELP DESK</span></div><div class="brand-note">Organization-wide employee support</div></header>
+
+      <section id="scene-one-organization" class="scene" aria-label="One organization">
+        <div class="scene-inner scene1">
+          <div class="scene-content">
+            <p class="kicker">One organization</p>
+            <h1 class="headline">Every team.<br>One help desk.</h1>
+            <p class="lead">A clear place to find help, raise an issue and follow it through.</p>
+          </div>
+          <div class="dept-stack">
+            <div class="dept"><span>Finance</span><span>01</span></div>
+            <div class="dept"><span>HR</span><span>02</span></div>
+            <div class="dept"><span>Procurement</span><span>03</span></div>
+            <div class="dept"><span>Admin</span><span>04</span></div>
+            <div class="dept"><span>Facilities</span><span>05</span></div>
+            <div class="queue-destination"><span class="brand-mark">→</span><span>Shared support queue</span></div>
+          </div>
+        </div>
+        <div class="motion-rule"></div>
+      </section>
+
+      <section id="scene-find-and-raise" class="scene" aria-label="Find help and raise a ticket">
+        <div class="scene-inner scene2">
+          <div class="scene-content">
+            <p class="kicker">Start with self-service</p>
+            <h2>Find help.<br>Then raise it.</h2>
+            <p class="small">Search draft guidance before opening an incident or service request.</p>
+            <div class="searchbox"><span class="search-icon"></span><span>payroll portal access</span></div>
+            <div class="help-result"><span class="check">✓</span><span>Account access guidance</span></div>
+            <div class="login-chip"><strong>One sign-in</strong><br>Email and password · reset link by email</div>
+          </div>
+          <div class="panel ticket-form scene-content">
+            <div class="panel-head"><strong>Raise a support ticket</strong><span class="pill blue">Simulated example</span></div>
+            <div class="panel-body">
+              <div class="row between"><span class="pill">Incident</span><span class="pill">Finance</span></div>
+              <div class="form-field" style="margin-top:18px"><div class="form-label">What do you need help with?</div><div class="form-value">Payroll portal access is unavailable</div></div>
+              <div class="form-field"><div class="form-label">Your details · from approved account</div>
+                <div class="context-grid"><span>Employee ID</span><span>Name</span><span>Designation</span><span>Work email</span></div>
+              </div>
+              <div class="row between"><span class="micro">Requester and department captured with the ticket</span><span class="pill blue">Submit ticket →</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="motion-rule"></div>
+      </section>
+
+      <section id="scene-explainable-routing" class="scene" aria-label="Explainable ticket routing">
+        <div class="scene-inner scene3">
+          <div class="scene-content">
+            <p class="kicker">Category-based routing</p>
+            <h2>Assigned with a reason.</h2>
+            <div class="panel" style="padding:22px">
+              <div class="row between"><span class="pill">TNS-EXAMPLE-01</span><span class="pill amber">New</span></div>
+              <p class="ticket-title">Payroll portal access is unavailable</p>
+              <div class="row"><span class="pill blue">Finance</span><span class="pill">Account or login</span></div>
+              <p class="micro" style="margin:16px 0 0">Example ticket · no real employee data</p>
+            </div>
+          </div>
+          <div class="panel routing scene-content">
+            <div class="row between"><div><p class="kicker" style="margin-bottom:8px">Routing explanation</p><h3>Eligible Ticket Admin selected</h3></div><span class="pill green">Available</span></div>
+            <div class="route-grid">
+              <div class="route-factor"><span class="factor-icon">C</span><span><strong>Category fit</strong><small>Problem category</small></span></div>
+              <div class="route-factor"><span class="factor-icon">S</span><span><strong>Skills</strong><small>Relevant capability</small></span></div>
+              <div class="route-factor"><span class="factor-icon">W</span><span><strong>Workload</strong><small>Open ticket load</small></span></div>
+              <div class="route-factor"><span class="factor-icon">✓</span><span><strong>Availability</strong><small>Capacity and status</small></span></div>
+            </div>
+            <div class="route-result"><span class="check">✓</span><span>Assignment decision and reason are recorded</span></div>
+          </div>
+        </div>
+        <div class="motion-rule"></div>
+      </section>
+
+      <section id="scene-roles-and-lifecycle" class="scene" aria-label="Roles and ticket lifecycle">
+        <div class="scene-inner scene4">
+          <div class="scene-content">
+            <p class="kicker">The right view for every role</p>
+            <h2>Clear ownership.<br>Shared visibility.</h2>
+            <div class="role-grid">
+              <div class="role-card"><strong>Employee</strong><span>Raise and follow own tickets</span></div>
+              <div class="role-card"><strong>Ticket Admin</strong><span>Work assigned tickets and reply</span></div>
+              <div class="role-card"><strong>Manager / Director</strong><span>View queue; reassign with a reason</span></div>
+              <div class="role-card"><strong>System Admin</strong><span>Manage access and configuration</span></div>
+            </div>
+          </div>
+          <div class="panel scene-content">
+            <div class="panel-head"><div><span class="kicker" style="display:block;margin-bottom:5px">Ticket conversation</span><strong>History stays with the issue</strong></div><span class="pill green">In Progress</span></div>
+            <div class="panel-body">
+              <div class="row"><span class="check">E</span><div><strong style="font-size:17px">Employee reply</strong><div class="small">“I can sign in again. Thank you.”</div></div></div>
+              <div class="history">
+                <div class="history-event"><strong>Ticket assigned</strong>Category, skill and workload matched</div>
+                <div class="history-event"><strong>Public reply added</strong>Employee and support team stay in the thread</div>
+                <div class="history-event"><strong>Reassignment reason recorded</strong>Manager / Director keeps routing clear</div>
+              </div>
+              <div class="stage-row"><span id="stage-new" class="stage active">New</span><span id="stage-progress" class="stage">In Progress</span><span id="stage-waiting" class="stage">Waiting</span><span id="stage-resolved" class="stage">Resolved</span><span id="stage-closed" class="stage">Closed</span></div>
+              <div class="row between" style="margin-top:15px"><span class="pill amber">Provisional SLA target</span><span class="micro">Comments · attachments · audit history</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="motion-rule"></div>
+      </section>
+
+      <section id="scene-reporting-and-close" class="scene" aria-label="Reporting and close">
+        <div class="scene-inner scene5">
+          <div class="scene-content">
+            <p class="kicker">Useful reporting</p>
+            <h2>See the work.<br>Keep the record.</h2>
+            <p class="closing-line">Reports by department, category and priority. Export to CSV or print. PostgreSQL is the source of truth; Sheets is optional for reporting.</p>
+            <div class="footer-chips"><span class="pill blue">Department view</span><span class="pill">CSV · Print</span><span class="pill">Optional Sheets</span></div>
+          </div>
+          <div class="report-grid scene-content">
+            <div class="report-card"><div class="report-title">Tickets by department</div><div class="bar-row"><span>Finance</span><span class="bar"><i style="width:71%"></i></span></div><div class="bar-row"><span>Facilities</span><span class="bar"><i style="width:46%"></i></span></div><div class="bar-row"><span>HR</span><span class="bar"><i style="width:58%"></i></span></div></div>
+            <div class="report-card"><div class="report-title">Ticket operations</div><div class="row" style="margin:7px 0 17px"><span class="pill green">Open</span><span class="pill amber">Needs attention</span></div><div class="rule"></div><p class="micro" style="margin:13px 0 0">Filters · CSV export · print report</p></div>
+            <p class="illustrative">Illustrative interface · sample display only, not live report data</p>
+          </div>
+        </div>
+        <div class="motion-rule"></div>
+      </section>
+      <audio id="theme-bed" data-start="0" data-duration="24" data-track-index="5" data-volume="0.22" data-fade-in="0.8" data-fade-out="1.2" src="./assets/ambient-bed.wav"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.from(".brandbar", { y: -18, opacity: 1, duration: 0.45, ease: "power3.out" }, 0);
+      tl.from(".ambient.one", { scale: 0.94, opacity: 0.35, duration: 1.1, ease: "power2.out" }, 0.2);
+      tl.from(".ambient.two", { scale: 1.04, opacity: 0.3, duration: 1.2, ease: "power1.out" }, 0.25);
+
+      tl.from(".scene1 .kicker", { x: -26, opacity: 1, duration: 0.45, ease: "power3.out" }, 0.12);
+      tl.from(".scene1 .headline", { y: 34, opacity: 1, duration: 0.6, ease: "power3.out" }, 0.28);
+      tl.from(".scene1 .lead", { y: 19, opacity: 1, duration: 0.45, ease: "power2.out" }, 0.62);
+      tl.from(".scene1 .dept", { x: 25, opacity: 1, duration: 0.42, stagger: 0.14, ease: "power3.out" }, 0.14);
+      tl.from(".scene1 .queue-destination", { y: 18, opacity: 1, duration: 0.42, ease: "back.out(1.25)" }, 0.95);
+      tl.fromTo("#scene-one-organization .motion-rule", { scaleX: 0 }, { scaleX: 1, duration: 2.4, ease: "none" }, 0.25);
+      tl.to("#scene-one-organization", { opacity: 0, duration: 0.36, ease: "power2.inOut" }, 2.72);
+      tl.to("#scene-find-and-raise", { opacity: 1, duration: 0.36, ease: "power2.inOut" }, 2.91);
+
+      tl.from(".scene2 .kicker", { y: 17, opacity: 0, duration: 0.38, ease: "power2.out" }, 3.12);
+      tl.from(".scene2 h2", { x: -27, opacity: 0, duration: 0.52, ease: "power3.out" }, 3.25);
+      tl.from(".scene2 .small", { y: 14, opacity: 0, duration: 0.38, ease: "power2.out" }, 3.5);
+      tl.from(".scene2 .searchbox", { scale: 0.96, opacity: 0, duration: 0.4, ease: "power2.out" }, 3.7);
+      tl.from(".scene2 .help-result", { x: -16, opacity: 0, duration: 0.38, ease: "power3.out" }, 4.02);
+      tl.from(".scene2 .login-chip", { y: 14, opacity: 0, duration: 0.4, ease: "power2.out" }, 4.25);
+      tl.from(".scene2 .ticket-form", { x: 44, opacity: 0, duration: 0.55, ease: "power3.out" }, 3.25);
+      tl.from(".scene2 .context-grid span", { y: 10, opacity: 0, duration: 0.32, stagger: 0.08, ease: "power2.out" }, 4.2);
+      tl.fromTo("#scene-find-and-raise .motion-rule", { scaleX: 0 }, { scaleX: 1, duration: 4, ease: "none" }, 3.3);
+      tl.to("#scene-find-and-raise", { opacity: 0, duration: 0.36, ease: "power2.inOut" }, 7.7);
+      tl.to("#scene-explainable-routing", { opacity: 1, duration: 0.36, ease: "power2.inOut" }, 7.91);
+
+      tl.from(".scene3 .kicker", { x: -18, opacity: 0, duration: 0.4, ease: "power2.out" }, 8.1);
+      tl.from(".scene3 h2", { y: 21, opacity: 0, duration: 0.5, ease: "power3.out" }, 8.25);
+      tl.from(".scene3 .panel:not(.routing)", { x: -30, opacity: 0, duration: 0.48, ease: "power2.out" }, 8.55);
+      tl.from(".scene3 .routing", { x: 32, opacity: 0, duration: 0.55, ease: "power3.out" }, 8.35);
+      tl.from(".scene3 .route-factor", { y: 16, opacity: 0, duration: 0.4, stagger: 0.13, ease: "back.out(1.15)" }, 8.8);
+      tl.from(".scene3 .route-result", { scale: 0.96, opacity: 0, duration: 0.44, ease: "power2.out" }, 9.45);
+      tl.fromTo("#scene-explainable-routing .motion-rule", { scaleX: 0 }, { scaleX: 1, duration: 4, ease: "none" }, 8.4);
+      tl.to("#scene-explainable-routing", { opacity: 0, duration: 0.36, ease: "power2.inOut" }, 12.7);
+      tl.to("#scene-roles-and-lifecycle", { opacity: 1, duration: 0.36, ease: "power2.inOut" }, 12.91);
+
+      tl.from(".scene4 .kicker", { x: -20, opacity: 0, duration: 0.42, ease: "power2.out" }, 13.08);
+      tl.from(".scene4 h2", { y: 22, opacity: 0, duration: 0.52, ease: "power3.out" }, 13.2);
+      tl.from(".scene4 .role-card", { y: 17, opacity: 0, duration: 0.4, stagger: 0.12, ease: "power2.out" }, 13.55);
+      tl.from(".scene4 .panel", { x: 36, opacity: 0, duration: 0.52, ease: "power3.out" }, 13.25);
+      tl.from(".scene4 .history-event", { x: 16, opacity: 0, duration: 0.38, stagger: 0.22, ease: "power2.out" }, 14.05);
+      tl.from(".scene4 .stage", { y: 12, opacity: 0, duration: 0.32, stagger: 0.11, ease: "power2.out" }, 15.0);
+      tl.fromTo("#scene-roles-and-lifecycle .motion-rule", { scaleX: 0 }, { scaleX: 1, duration: 6, ease: "none" }, 13.4);
+      tl.to("#stage-new", { color: "#536671", backgroundColor: "#edf1ed", duration: 0.2 }, 15.0);
+      tl.to("#stage-progress", { color: "#285d78", backgroundColor: "#e5eceb", duration: 0.2 }, 15.0);
+      tl.to("#stage-progress", { color: "#536671", backgroundColor: "#edf1ed", duration: 0.2 }, 15.8);
+      tl.to("#stage-waiting", { color: "#285d78", backgroundColor: "#e5eceb", duration: 0.2 }, 15.8);
+      tl.to("#stage-waiting", { color: "#536671", backgroundColor: "#edf1ed", duration: 0.2 }, 16.6);
+      tl.to("#stage-resolved", { color: "#285d78", backgroundColor: "#e5eceb", duration: 0.2 }, 16.6);
+      tl.to("#stage-resolved", { color: "#536671", backgroundColor: "#edf1ed", duration: 0.2 }, 17.4);
+      tl.to("#stage-closed", { color: "#285d78", backgroundColor: "#e5eceb", duration: 0.2 }, 17.4);
+      tl.to("#scene-roles-and-lifecycle", { opacity: 0, duration: 0.36, ease: "power2.inOut" }, 19.7);
+      tl.to("#scene-reporting-and-close", { opacity: 1, duration: 0.36, ease: "power2.inOut" }, 19.91);
+
+      tl.from(".scene5 .kicker", { y: 14, opacity: 0, duration: 0.38, ease: "power2.out" }, 20.08);
+      tl.from(".scene5 h2", { x: -25, opacity: 0, duration: 0.5, ease: "power3.out" }, 20.22);
+      tl.from(".scene5 .closing-line", { y: 15, opacity: 0, duration: 0.4, ease: "power2.out" }, 20.45);
+      tl.from(".scene5 .footer-chips .pill", { y: 12, opacity: 0, duration: 0.34, stagger: 0.1, ease: "power2.out" }, 20.8);
+      tl.from(".scene5 .report-card", { x: 28, opacity: 0, duration: 0.48, stagger: 0.18, ease: "power3.out" }, 20.22);
+      tl.fromTo("#scene-reporting-and-close .motion-rule", { scaleX: 0 }, { scaleX: 1, duration: 3.5, ease: "none" }, 20.3);
+
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
