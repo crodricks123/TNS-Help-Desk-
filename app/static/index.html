@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#12253b">
 <title>TNS Help Desk</title>
-<link rel="stylesheet" href="/css/styles.css?v=20261013-2">
+<link rel="stylesheet" href="/css/styles.css?v=20261029-4">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
 <div class="app-shell">
   <aside class="sidebar" aria-label="TNS Help Desk">
     <a class="brand" href="/" aria-label="TNS Help Desk home">
-      <img class="brand-logo" src="/tns-india-foundation.png" alt="TNS India Foundation">
-        <span class="brand-copy"><strong>TNS Help Desk</strong><span>Organization service desk</span></span>
+      <img class="brand-logo" src="/tns-india-foundation.png?v=20261029-2" alt="TNS India Foundation">
+      <span class="brand-copy"><strong>TNS Help Desk</strong><span>Organization service desk</span></span>
     </a>
 
     <span class="side-label">HELP DESK</span>
@@ -21,6 +21,9 @@
       <button class="nav-item" type="button" id="tab-overview" data-tab="overview" hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
         <span>Reports &amp; overview</span>
+      </button>
+      <button class="nav-item" type="button" id="tab-reports" data-tab="reports" hidden>
+        <span aria-hidden="true">▤</span><span>Reports</span>
       </button>
       <button class="nav-item" type="button" id="tab-raise" data-tab="raise" aria-current="page">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -47,7 +50,7 @@
       </span>
       <strong>Here to help</strong>
       <p>Raise a ticket and track its progress through resolution.</p>
-      <button type="button" class="sidebar-action" data-tab="raise">Raise a ticket <span aria-hidden="true">â†’</span></button>
+      <button type="button" class="sidebar-action" id="sidebar-raise" aria-controls="view-raise">Raise a ticket <span aria-hidden="true">→</span></button>
     </div>
 
     <div class="sidebar-foot"><span class="foot-mark" aria-hidden="true"></span>Organization-wide support</div>
@@ -65,12 +68,13 @@
         <span class="identity"><span id="who-name"></span><span class="role" id="who-role"></span></span>
         <button class="btn theme-button" id="theme-mode-button" type="button">Enable dark mode</button>
       </div>
+      <div class="assignment-notice" id="assignment-notice" hidden role="status" aria-live="polite"><span id="assignment-notice-text"></span><button class="text-link" id="assignment-notice-open" type="button">Open ticket</button></div>
     </header>
 
     <section id="login" class="auth-panel">
       <span class="section-kicker">SECURE SIGN IN</span>
       <h2>Support starts here</h2>
-      <p class="hint">Sign in with your approved work account. System administrators manage access; ticket administrators resolve routed issues.</p>
+      <p class="hint">Sign in with your approved work account. System administrators manage access; department handlers resolve routed issues.</p>
       <a class="btn primary auth-submit" href="/login.html">Open the single login page</a>
       <div class="access-request-links">
         <span>Need access?</span>
@@ -101,11 +105,46 @@
         <div class="metric-grid" id="overview-metrics" aria-live="polite"></div>
           <section class="panel category-sla-panel" aria-labelledby="category-sla-heading"><span class="section-kicker">SERVICE LEVELS · PROVISIONAL TARGETS</span><h3 id="category-sla-heading">SLA by problem category</h3><div class="tablewrap"><table id="category-sla-table"></table></div></section>
         <div class="overview-grid">
-          <section class="panel" aria-labelledby="manager-workload-heading"><span class="section-kicker">WORKLOAD</span><h3 id="manager-workload-heading">Ticket Admin workload</h3><div id="manager-workload" class="workload-list"></div></section>
+          <section class="panel" aria-labelledby="manager-workload-heading"><span class="section-kicker">WORKLOAD</span><h3 id="manager-workload-heading">Department Handler workload</h3><div id="manager-workload" class="workload-list"></div></section>
           <section class="panel" aria-labelledby="risk-heading"><span class="section-kicker">NEEDS ATTENTION</span><h3 id="risk-heading">Service risk</h3><div id="overview-risk" class="risk-list"></div><button class="text-link" type="button" data-tab="issues">Open ticket operations</button></section>
           <section class="panel" aria-labelledby="integration-heading"><span class="section-kicker">RELIABILITY</span><h3 id="integration-heading">Background integrations</h3><h4>Google Sheets</h4><div id="integration-status" class="integration-status" aria-live="polite">Loading integration status...</div><button class="btn" id="integration-retry" type="button" hidden>Retry failed syncs</button><h4>Notifications</h4><div id="notification-status" class="integration-status" aria-live="polite">Loading notification status...</div><button class="btn" id="notification-retry" type="button" hidden>Retry failed notifications</button></section>
           <section class="panel" aria-labelledby="department-report-heading"><span class="section-kicker">WORKLOAD</span><h3 id="department-report-heading">Tickets by department</h3><div id="department-report" class="report-bars" aria-live="polite"></div></section>
           <section class="panel" aria-labelledby="priority-report-heading"><span class="section-kicker">WORKLOAD</span><h3 id="priority-report-heading">Tickets by priority</h3><div id="priority-report" class="report-bars" aria-live="polite"></div></section>
+        </div>
+      </section>
+
+      <section id="view-reports" hidden aria-labelledby="reports-heading">
+        <div class="section-toolbar"><div><span class="section-kicker">SERVICE PERFORMANCE</span><h2 id="reports-heading">Reports</h2><p class="hint">Read-only ticket results for the selected dates and filters.</p></div>
+          <button class="btn" id="reports-xlsx" type="button">Export .xlsx</button>
+        </div>
+        <section class="panel report-controls" aria-label="Report period and filters">
+          <div class="field"><label for="report-period">Period</label><select id="report-period"><option value="this_week">This week</option><option value="last_week">Last week</option><option value="this_month">This month</option><option value="last_month">Last month</option><option value="custom">Custom range</option></select></div>
+          <div class="field report-custom-date" id="report-start-wrap" hidden><label for="report-start">From</label><input type="date" id="report-start"></div>
+          <div class="field report-custom-date" id="report-end-wrap" hidden><label for="report-end">Through</label><input type="date" id="report-end"></div>
+          <div class="field"><label for="report-department">Department</label><select id="report-department"><option value="">All departments</option></select></div>
+          <div class="field"><label for="report-owner">Department Handler</label><select id="report-owner"><option value="">All Department Handlers</option></select></div>
+          <div class="field"><label for="report-category">Problem category</label><select id="report-category"><option value="">All categories</option></select></div>
+          <div class="field"><label for="report-priority">Priority</label><select id="report-priority"><option value="">All priorities</option><option value="critical">Critical</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div>
+          <div class="field"><label for="report-status">Status</label><select id="report-status"><option value="all">All statuses</option><option value="open">Open</option><option value="unassigned">Unassigned</option><option value="new">New</option><option value="in_progress">In progress</option><option value="waiting">Waiting for Requester</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></div>
+          <div class="field"><label for="report-owner-state">Ownership</label><select id="report-owner-state"><option value="">All owners</option><option value="unassigned">Unassigned</option><option value="unavailable">Owner unavailable</option></select></div>
+          <div class="field"><label for="report-sla">Deadline</label><select id="report-sla"><option value="">All deadline states</option><option value="on_track">On track</option><option value="at_risk">At risk</option><option value="missed">Missed</option></select></div>
+          <div class="field"><label for="report-search">Search</label><input type="search" id="report-search" maxlength="100" placeholder="Title, requester name or email"></div>
+          <button class="btn primary" id="reports-apply" type="button">Update reports</button>
+          <p class="field-hint full">Weeks run Monday to Sunday. Dates use Asia/Calcutta. SLA targets are provisional.</p>
+          <p class="err full" id="reports-error" role="alert"></p>
+        </section>
+        <div id="reports-content" aria-live="polite" aria-busy="true">
+          <div class="report-overview-metrics" id="report-metrics"></div>
+          <div class="report-grid">
+            <section class="panel report-panel" data-report-panel="raised"><div class="report-panel-head"><div><span class="section-kicker">INTAKE</span><h3>Tickets raised</h3></div><div class="report-actions"><button type="button" class="btn" data-report-csv="raised">Export CSV</button><button type="button" class="btn" data-print-report="raised">Print</button></div></div>
+              <p class="field-hint">Tickets created and tickets resolved in the selected period are counted by their respective event dates.</p><div id="report-raised-chart" class="report-mini-chart"></div><div class="tablewrap"><table id="report-raised-table"></table></div>
+              <div class="report-breakdowns"><div><h4>By department</h4><table id="report-department-table"></table></div><div><h4>By problem category</h4><table id="report-category-table"></table></div><div><h4>By priority</h4><table id="report-priority-table"></table></div><div><h4>By ticket type</h4><table id="report-type-table"></table></div></div>
+            </section>
+            <section class="panel report-panel" data-report-panel="resolved"><div class="report-panel-head"><div><span class="section-kicker">RESOLUTION</span><h3>Tickets resolved</h3></div><div class="report-actions"><button type="button" class="btn" data-report-csv="resolved">Export CSV</button><button type="button" class="btn" data-print-report="resolved">Print</button></div></div><p id="report-resolved-total" class="field-hint"></p><div class="tablewrap"><table id="report-resolved-table"></table></div></section>
+            <section class="panel report-panel" data-report-panel="workload"><div class="report-panel-head"><div><span class="section-kicker">ASSIGNMENT</span><h3>Workload and assignment</h3></div><div class="report-actions"><button type="button" class="btn" data-report-csv="workload">Export CSV</button><button type="button" class="btn" data-print-report="workload">Print</button></div></div><p id="report-unassigned" class="field-hint"></p><div class="tablewrap"><table id="report-workload-table"></table></div><h4>Reassignments</h4><div class="tablewrap"><table id="report-reassignment-table"></table></div></section>
+            <section class="panel report-panel" data-report-panel="deadlines"><div class="report-panel-head"><div><span class="section-kicker">PROVISIONAL SLA</span><h3>Deadline performance</h3></div><div class="report-actions"><button type="button" class="btn" data-report-csv="deadlines">Export CSV</button><button type="button" class="btn" data-print-report="deadlines">Print</button></div></div><div class="tablewrap"><table id="report-deadlines-table"></table></div></section>
+            <section class="panel report-panel" id="integration-report-panel" data-report-panel="integrations" hidden><div class="report-panel-head"><div><span class="section-kicker">SYSTEM ADMIN ONLY</span><h3>Integration status</h3></div><div class="report-actions"><button type="button" class="btn" data-report-csv="integrations">Export CSV</button><button type="button" class="btn" data-print-report="integrations">Print</button></div></div><div class="tablewrap"><table id="report-integrations-table"></table></div></section>
+          </div>
         </div>
       </section>
       <section id="view-help" hidden aria-labelledby="help-heading">
@@ -117,7 +156,7 @@
           <div class="welcome-copy">
             <span class="section-kicker">COMPANY HELP DESK</span>
             <h2 id="raise-heading">What can we help you resolve?</h2>
-            <p>Describe the issue and choose its category. We route it across the organization using skills, availability, workload and urgency.</p>
+            <p>Describe the issue and choose its category. We route it to an available handler in the affected department using category, availability, workload and urgency.</p>
           </div>
           <div class="welcome-art" aria-hidden="true">
             <svg viewBox="0 0 132 132" fill="none"><circle cx="66" cy="66" r="57" fill="currentColor" opacity=".08"/><rect x="32" y="28" width="67" height="76" rx="12" fill="currentColor" opacity=".13"/><path d="M48 51h35M48 64h22M48 77h30" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="94" cy="91" r="18" fill="currentColor"/><path d="m86 91 5 5 10-11" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -127,7 +166,7 @@
         <div class="request-layout">
           <section class="panel request-panel" aria-labelledby="request-form-heading">
             <div class="section-heading">
-              <div><span class="section-kicker">NEW TICKET</span><h3 id="request-form-heading">Describe your issue</h3></div>
+              <div><span class="section-kicker">NEW TICKET</span><h3 id="request-form-heading" tabindex="-1">Describe your issue</h3></div>
               <span class="required-note">Fields marked required must be completed</span>
             </div>
             <form id="form" novalidate>
@@ -142,7 +181,8 @@
                 </dl>
                 <p id="requester-profile-hint" class="field-hint"></p>
               </section>
-              <div class="field"><label for="f-dept">Department this issue relates to</label>
+              <div class="field"><label for="f-dept">Department</label>
+                <p id="f-dept-readonly" class="profile-value" hidden></p>
                 <select id="f-dept" name="department" required></select>
                 <span class="hint" id="f-dept-hint"></span></div>
               <div class="field"><label for="f-type">Ticket type</label><select id="f-type" name="ticket_type" required><option value="incident">Incident — something is broken or interrupted</option><option value="service_request">Service request — ask for access, equipment or assistance</option></select></div>
@@ -153,7 +193,7 @@
                   <option value="normal" selected>Normal - work is slowed</option>
                   <option value="high">High - team is blocked</option>
                   <option value="critical">Critical - organization-wide or essential work stopped</option>
-                </select><span class="field-hint" id="priority-guidance">Priority is assessed from the issue details; a Ticket Admin can review it.</span></div>
+                </select><span class="field-hint" id="priority-guidance">Priority is assessed from the issue details; a Department Handler can review it.</span></div>
               <div class="field"><label for="f-title">Issue summary</label>
                 <input id="f-title" name="title" minlength="3" maxlength="120" autocomplete="off" required placeholder="For example, Lab projector cannot detect laptops" aria-describedby="formerr"></div>
               <div class="field full"><label for="f-desc">Details</label>
@@ -162,7 +202,7 @@
               <div class="field full"><label for="f-attachments">Attachments (optional)</label><input id="f-attachments" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.txt,.csv,.docx,.xlsx"><span class="field-hint">Up to 10 files per ticket, 5 MB per file. Do not attach passwords or highly sensitive information.</span></div>
               <div class="formfoot">
                 <button class="btn primary submit-btn" id="submit" type="submit">
-                  <span>Submit ticket</span><span aria-hidden="true">â†’</span>
+                  <span class="submit-label">Submit ticket</span><span class="submit-arrow" aria-hidden="true">→</span>
                 </button>
                 <span class="err" id="formerr" role="alert"></span>
               </div>
@@ -186,11 +226,11 @@
             </span>
             <h3 id="next-steps-heading">What happens next?</h3>
             <ol class="steps">
-              <li><span class="step-number">1</span><span><strong>Ticket Admin receives your ticket</strong><small>Category, skills, availability and workload guide assignment.</small></span></li>
+              <li><span class="step-number">1</span><span><strong>The affected department receives it</strong><small>Category, availability, capacity and workload select a handler inside that department. System Admins are notified and the Department Head is copied.</small></span></li>
               <li><span class="step-number">2</span><span><strong>Discuss the issue</strong><small>Use the ticket conversation to add updates.</small></span></li>
               <li><span class="step-number">3</span><span><strong>Track it to resolution</strong><small>Every update is saved with the ticket.</small></span></li>
             </ol>
-            <button type="button" class="text-link" data-tab="issues">View my tickets <span aria-hidden="true">â†’</span></button>
+            <button type="button" class="text-link" data-tab="issues">View my tickets <span aria-hidden="true">→</span></button>
           </aside>
         </div>
       </section>
@@ -216,10 +256,20 @@
               <option value="all">All tickets (including resolved and closed)</option>
             </select></div>
           <div class="field"><label for="q-department">Department</label><select id="q-department" name="department_id"><option value="">All departments</option></select></div>
+          <div class="field"><label for="q-category">Problem category</label><select id="q-category" name="category"><option value="">All categories</option></select></div>
+          <div class="field"><label for="q-priority">Priority</label><select id="q-priority" name="priority"><option value="">All priorities</option><option value="critical">Critical</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div>
+          <div class="field"><label for="q-owner">Assigned Department Handler</label><select id="q-owner" name="assigned_manager_id"><option value="">All Department Handlers</option></select></div>
+          <div class="field"><label for="q-owner-state">Ownership</label><select id="q-owner-state"><option value="">All ownership</option><option value="unassigned">Unassigned</option><option value="unavailable">Owner unavailable</option></select></div>
+          <div class="field"><label for="q-sla">Deadline</label><select id="q-sla"><option value="">All deadline states</option><option value="on_track">On track</option><option value="at_risk">At risk</option><option value="missed">Missed</option></select></div>
           <div class="field search-field"><label for="q-text">Search tickets</label><input id="q-text" name="search" type="search" placeholder="Ticket title or details"></div>
           <div class="field"><label for="q-date-from">Created from</label><input id="q-date-from" name="date_from" type="date"></div>
           <div class="field"><label for="q-date-to">Created through</label><input id="q-date-to" name="date_to" type="date"></div>
           <div class="filter-actions"><button class="btn" id="export-csv" type="button">Export CSV</button><button class="btn" id="export-print" type="button">Print / Save PDF</button></div>
+        </div>
+        <div class="bulk-reassign" id="bulk-reassign" hidden>
+          <label><input type="checkbox" id="select-page-tickets"> Select current page</label>
+          <span id="selected-ticket-count">0 selected</span>
+          <button class="btn" type="button" id="bulk-reassign-button">Reassign selected</button>
         </div>
         <div class="list" id="list" aria-busy="true"></div>
         <div class="tablewrap ticket-table-wrap" id="ticket-table-wrap" hidden><table id="ticket-table"></table></div>
@@ -230,16 +280,28 @@
         </nav>
       </section>
 
+      <dialog id="reassign-dialog" class="reassign-dialog" aria-labelledby="reassign-heading">
+        <form method="dialog" class="reassign-form">
+          <span class="section-kicker">OWNERSHIP CHANGE</span><h2 id="reassign-heading">Reassign ticket</h2>
+          <p class="hint" id="reassign-context">Choose an available Department Handler with capacity.</p>
+          <div class="field"><label for="reassign-target">Available Department Handler</label><select id="reassign-target" required></select><span class="field-hint" id="reassign-suggestion"></span></div>
+          <div class="field"><label for="reassign-reason">Reason</label><select id="reassign-reason" required><option value="">Choose a reason</option><option>Agent absent</option><option>Agent unable to resolve</option><option>Workload balance</option><option>Other</option></select></div>
+          <div class="field" id="reassign-other-wrap" hidden><label for="reassign-other">Other reason</label><textarea id="reassign-other" maxlength="500" placeholder="Explain the reassignment"></textarea></div>
+          <div class="formfoot"><button class="btn" type="button" id="reassign-cancel">Cancel</button><button class="btn primary" type="button" id="reassign-confirm">Confirm reassignment</button></div>
+          <p class="err" id="reassign-error" role="alert"></p>
+        </form>
+      </dialog>
+
       <section id="view-people" hidden aria-labelledby="people-heading">
         <div class="section-toolbar">
           <div><span class="section-kicker">SYSTEM ADMIN WORKSPACE</span><h2 id="people-heading">System administration</h2>
-            <p class="hint">Manage organization access, ticket administrators and category routing.</p></div>
-          <button type="button" class="btn primary" data-tab="issues">Open ticket operations â†’</button>
+            <p class="hint">Manage access, department handlers, and department-specific ticket routing.</p></div>
+          <button type="button" class="btn primary" data-tab="issues">Open ticket operations →</button>
         </div>
         <div class="people-layout">
           <section class="panel" aria-labelledby="departments-heading">
             <span class="section-kicker">ORGANIZATION</span><h3 id="departments-heading">Departments</h3>
-            <p class="hint">Employees are recorded against their organization department. Ticket routing is shared across all departments.</p>
+            <p class="hint">Each ticket is owned and worked by the department responsible for the reported problem.</p>
             <div class="department-list" id="department-list"></div>
             <form id="programme-form" class="routing-form">
               <div class="field"><label for="new-programme">Add department</label><input id="new-programme" name="name" maxlength="80" required placeholder="Department name"></div>
@@ -254,12 +316,12 @@
           </section>
           <section class="panel people-panel" aria-labelledby="access-requests-heading">
             <div class="section-heading"><div><span class="section-kicker">ACCESS REQUESTS</span><h3 id="access-requests-heading">Pending requests</h3></div></div>
-            <p class="hint">Approve employee access and assign their organization department. Ticket administrators work organization-wide.</p>
+            <p class="hint">Approve employee and department-head access. Assign the correct department to each account.</p>
             <div class="tablewrap"><table id="access-requests"></table></div>
           </section>
           <section class="panel people-panel" aria-labelledby="people-list-heading">
             <div class="section-heading"><div><span class="section-kicker">PROVISIONED ACCESS</span><h3 id="people-list-heading">People</h3></div></div>
-            <p class="hint">Manage system administrators, ticket administrators and employee access. Set ticket-admin skills, availability and capacity below.</p>
+            <p class="hint">Manage system administrators, department handlers and employee access. Set department handler skills, availability and capacity below.</p>
             <div class="tablewrap"><table id="users"></table></div>
           </section>
           <section class="panel people-panel" aria-labelledby="activity-heading">
@@ -268,19 +330,19 @@
             <div class="tablewrap"><table id="activity-log"></table></div>
           </section>
           <section class="panel" aria-labelledby="manager-capacity-heading">
-            <span class="section-kicker">FAIR ASSIGNMENT</span><h3 id="manager-capacity-heading">Ticket Admin capacity and skills</h3>
-            <p class="hint">Set problem categories, availability and open-ticket capacity. Automatic assignments consider skill fit, workload, urgency and deadline pressure.</p>
+            <span class="section-kicker">FAIR ASSIGNMENT</span><h3 id="manager-capacity-heading">Department Handler capacity and skills</h3>
+            <p class="hint">Set problem categories, availability and open-ticket capacity. Routing considers skills and workload within each department.</p>
             <form id="manager-profile-form" class="routing-form">
-              <div class="field"><label for="manager-profile-user">Ticket administrator</label><select id="manager-profile-user" required></select></div>
+              <div class="field"><label for="manager-profile-user">Department handler</label><select id="manager-profile-user" required></select></div>
               <div class="field"><label for="manager-capacity">Open ticket capacity</label><input id="manager-capacity" type="number" min="1" max="500" required></div>
               <div class="field"><label for="manager-skills">Category skills</label><input id="manager-skills" maxlength="500" placeholder="Hardware, Network or internet"></div>
               <label class="field"><span>Available for assignment</span><input id="manager-available" type="checkbox"></label>
-              <div class="formfoot"><button class="btn primary" type="submit">Save manager settings</button><span class="err" id="manager-profile-err" role="alert"></span></div>
+              <div class="formfoot"><button class="btn primary" type="submit">Save handler settings</button><span class="err" id="manager-profile-err" role="alert"></span></div>
             </form>
           </section>
           <section class="panel" aria-labelledby="capr-mode-heading">
             <span class="section-kicker">ROUTING BEHAVIOR</span><h3 id="capr-mode-heading">CAPR assignment mode</h3>
-            <p class="hint">Active mode assigns each new ticket to the highest-ranked eligible Ticket Admin. Observe mode records the ranking but follows candidate order.</p>
+            <p class="hint">Active mode selects the best available handler in the affected department. Observe mode follows the configured department route order.</p>
             <form id="capr-mode-form" class="routing-form">
               <div class="field"><label for="capr-mode">Assignment mode</label><select id="capr-mode" required><option value="active">Active · assign by workload score</option><option value="observe">Observe · keep candidate order</option></select></div>
               <p id="capr-mode-source" class="field-hint"></p>
@@ -288,11 +350,12 @@
             </form>
           </section>
           <section class="panel routing-panel" aria-labelledby="routing-heading">
-            <div class="section-heading"><div><span class="section-kicker">PROBLEM ROUTING</span><h3 id="routing-heading">Category to Ticket Admin</h3></div></div>
-            <p class="hint">Add eligible Ticket Admins for a problem category. The router balances available candidates; when no explicit rule exists, it uses skills and overall workload.</p>
+            <div class="section-heading"><div><span class="section-kicker">PROBLEM ROUTING</span><h3 id="routing-heading">Department and problem category</h3></div></div>
+            <p class="hint">Configure departmental handlers for each issue category. The system never sends a ticket to a different department; if no eligible handler is available, System Admin is alerted.</p>
             <form id="route-form" class="routing-form">
+              <div class="field"><label for="route-department">Department</label><select id="route-department" required></select></div>
               <div class="field"><label for="route-category">Problem category</label><select id="route-category" name="route-category"></select></div>
-              <div class="field"><label for="route-manager">Eligible Ticket Admin</label><select id="route-manager" name="route-manager"></select></div>
+              <div class="field"><label for="route-manager">Department handler</label><select id="route-manager" name="route-manager"></select></div>
               <div class="formfoot"><button class="btn primary" type="submit">Save routing rule</button><span class="err" id="route-err" role="alert"></span></div>
             </form>
             <div class="tablewrap route-table-wrap"><table id="routes"></table></div>
@@ -316,7 +379,18 @@
   </div>
 </div>
 <div id="toasts" aria-live="polite" aria-atomic="false"></div>
+<dialog id="ticket-stage-dialog" class="ticket-stage-dialog" aria-labelledby="ticket-stage-title" aria-describedby="ticket-stage-copy">
+  <div class="ticket-stage-mark" aria-hidden="true">✓</div>
+  <span id="ticket-stage-kicker" class="section-kicker">TICKET UPDATE</span>
+  <h2 id="ticket-stage-title">Ticket update</h2>
+  <p id="ticket-stage-copy"></p>
+  <strong id="ticket-stage-ref" class="ticket-stage-ref"></strong>
+  <div class="ticket-stage-actions">
+    <button class="btn primary" id="ticket-stage-view" type="button">View my tickets</button>
+    <button class="btn" id="ticket-stage-close" type="button">Close</button>
+  </div>
+</dialog>
 <footer class="workspace-footer"><a href="/terms.html">Terms of Service</a><a href="/privacy.html">Privacy Policy</a><a href="/help.html">Public help search</a><span>SLA targets are provisional until approved by the service owner.</span></footer>
-<script src="/js/bootstrap.js"></script><script src="/js/state.js?v=20261013-2"></script><script src="/js/api-client.js"></script><script src="/js/components/ticket-conversation.js"></script><script src="/js/components/priority-preview.js"></script><script src="/js/app.js?v=20261013-3"></script>
+<script src="/js/bootstrap.js"></script><script src="/js/state.js?v=20261013-2"></script><script src="/js/api-client.js"></script><script src="/js/components/ticket-conversation.js"></script><script src="/js/components/priority-preview.js"></script><script src="/js/app.js?v=20261029-3"></script>
 </body>
 </html>

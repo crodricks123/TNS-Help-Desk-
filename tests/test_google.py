@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from app import auth
 from app.config import settings
 
-from .test_api import raise_issue
+from .test_api import create_ticket
 
 SCHEMA = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/"
 
@@ -62,6 +62,6 @@ def test_google_user_from_another_domain_is_refused(client, easyauth):
 
 
 def test_google_chat_message_is_posted_for_new_issue(client, sent, chat):
-    raise_issue(client)
+    create_ticket(client)
     assert len(chat) == 1
-    assert "C2TC" in chat[0] and "projector" in chat[0]
+    assert "New ticket" in chat[0] and "Payroll portal access problem" in chat[0]

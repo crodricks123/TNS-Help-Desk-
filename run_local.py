@@ -31,7 +31,15 @@ def existing_help_desk() -> bool:
         with urlopen(f"{BASE_URL}/api/health", timeout=2) as response:
             payload = json.loads(response.read().decode("utf-8"))
             if response.status == 200 and payload.get("status") == "ok":
-                print(f"TNS Help Desk is already running at {BASE_URL}")
+                with urlopen(f"{BASE_URL}/api/auth/config", timeout=2) as config_response:
+                    auth_config = json.loads(config_response.read().decode("utf-8"))
+                if auth_config.get("auth_mode") != "password":
+                    raise SystemExit(
+                        f"A TNS Help Desk server is already running at {BASE_URL} "
+                        f"with AUTH_MODE={auth_config.get('auth_mode', 'unknown')}. "
+                        "Stop that server with Ctrl+C in its terminal, then run run-local.bat again."
+                    )
+                print(f"TNS Help Desk is already running with email/password login at {BASE_URL}")
                 print("Open that address. To restart or change its database, stop the existing server first (Ctrl+C in its terminal).")
                 return True
     except (OSError, ValueError, URLError):

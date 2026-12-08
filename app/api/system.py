@@ -18,7 +18,7 @@ def auth_config():
     return {
         "auth_mode": settings.auth_mode,
         "recovery_url": "/forgot-password.html",
-        "password_reset_email_enabled": bool(settings.smtp_user and settings.smtp_password and settings.mail_sender),
+        "password_reset_email_enabled": settings.smtp_configured,
         "ai_enabled": settings.ai_enabled,
     }
 

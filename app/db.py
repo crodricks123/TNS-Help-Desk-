@@ -131,31 +131,6 @@ def migrate_schema() -> None:
                 text("UPDATE issues SET ticket_code = :code WHERE id = :issue_id"),
                 {"code": f"ISD-{uuid4().hex[:12].upper()}", "issue_id": issue_id},
             )
-        connection.execute(
-            text(
-                "UPDATE issues SET assigned_manager_id = ("
-                "SELECT MIN(manager_id) FROM category_manager_routes "
-                "WHERE category_manager_routes.department_id = issues.department_id "
-                "AND category_manager_routes.category = issues.category"
-                ") WHERE assigned_manager_id IS NULL AND EXISTS ("
-                "SELECT 1 FROM category_manager_routes "
-                "WHERE category_manager_routes.department_id = issues.department_id "
-                "AND category_manager_routes.category = issues.category)"
-            )
-        )
-        connection.execute(
-            text(
-                "UPDATE issues SET assigned_manager_id = ("
-                "SELECT MIN(manager_id) FROM category_manager_routes "
-                "WHERE category_manager_routes.department_id = issues.department_id "
-                "AND category_manager_routes.category = '*'"
-                ") WHERE assigned_manager_id IS NULL AND EXISTS ("
-                "SELECT 1 FROM category_manager_routes "
-                "WHERE category_manager_routes.department_id = issues.department_id "
-                "AND category_manager_routes.category = '*'"
-                ")"
-            )
-        )
         connection.execute(text("UPDATE users SET role = 'employee' WHERE role = 'member'"))
         # Normalize an alternate legacy label to the current Ticket Admin role.
         connection.execute(text("UPDATE users SET role = 'manager' WHERE role = 'ticket_admin'"))
@@ -181,6 +156,17 @@ def migrate_schema() -> None:
             text("UPDATE issues SET resolved_at = updated_at WHERE resolved_at IS NULL AND status = 'resolved'")
         )
         connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_issues_ticket_code ON issues (ticket_code)"))
+
+    with engine.begin() as connection:
+        connection.execute(text(
+            "CREATE VIEW IF NOT EXISTS report_ticket_facts AS "
+            "SELECT i.id, i.ticket_code, i.title, i.description, i.ticket_type, i.category, i.priority, i.status, "
+            "i.department_id, d.name AS department, i.raised_by_id, i.requester_employee_id, i.requester_name, "
+            "i.requester_email, i.assigned_manager_id, a.name AS owner_name, a.is_active AS owner_active, "
+            "a.manager_available AS owner_available, i.created_at, i.first_response_at, i.resolved_at, i.closed_at "
+            "FROM issues AS i JOIN departments AS d ON d.id = i.department_id "
+            "LEFT JOIN users AS a ON a.id = i.assigned_manager_id"
+        ))
 
 
 def get_db():

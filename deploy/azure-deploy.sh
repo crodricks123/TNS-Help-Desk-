@@ -78,6 +78,7 @@ echo "5/7 Application settings"
 DATABASE_URL="postgresql+psycopg://${DB_ADMIN}:${DB_PASSWORD}@${DB_SERVER_NAME}.postgres.database.azure.com:5432/${DB_NAME}?sslmode=require"
 az webapp config appsettings set --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" --output none --settings \
   AUTH_MODE=password \
+  APP_ENV=production \
   ALLOWED_EMAIL_DOMAIN="$ALLOWED_EMAIL_DOMAIN" \
   ADMIN_EMAILS="$ADMIN_EMAILS" \
   APP_URL="https://${APP_NAME}.azurewebsites.net" \

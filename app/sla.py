@@ -39,6 +39,8 @@ def sla_summary(issue: Issue, now=None) -> dict:
     return {
         "response_target_hours": targets["response"],
         "resolution_target_hours": targets["resolution"],
+        "response_sla_status": response_state,
+        "resolution_sla_status": resolution_state,
         "sla_status": overall,
         "response_time_hours": response_hours,
         "resolution_time_hours": resolution_hours,

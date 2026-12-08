@@ -38,6 +38,30 @@ class IssueTriage(BaseModel):
     assigned_manager_id: int | None = Field(default=None, gt=0)
 
 
+class TicketReassignment(BaseModel):
+    assigned_manager_id: int = Field(gt=0)
+    reason: str = Field(min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A reassignment reason is required.")
+        return value
+
+
+class BulkTicketReassignment(TicketReassignment):
+    issue_ids: list[int] = Field(min_length=1, max_length=100)
+
+    @field_validator("issue_ids")
+    @classmethod
+    def unique_ticket_ids(cls, value: list[int]) -> list[int]:
+        if any(issue_id <= 0 for issue_id in value) or len(set(value)) != len(value):
+            raise ValueError("Choose unique, valid tickets.")
+        return value
+
+
 class IssueCommentCreate(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
     is_internal: bool = False
@@ -135,11 +159,11 @@ class AccessRequestCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_department(self):
-        if self.requested_role in {"employee", "manager"} and not self.requested_department:
+        if self.requested_role in {"employee", "manager", "supervisor"} and not self.requested_department:
             raise ValueError("Choose your organization department.")
-        if self.requested_role == "employee" and not self.employee_id:
+        if self.requested_role in {"employee", "supervisor", "director"} and not self.employee_id:
             raise ValueError("Enter your employee ID.")
-        if self.requested_role == "employee" and not self.designation:
+        if self.requested_role in {"employee", "supervisor", "director"} and not self.designation:
             raise ValueError("Enter your designation.")
         return self
 

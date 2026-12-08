@@ -4,8 +4,8 @@ const form = document.getElementById("access-form");
 const role = document.getElementById("role");
 const programme = document.getElementById("programme");
 function updateRoleFields() {
-  const employee = role.value === "employee";
-  const needsProgramme = ["employee", "manager"].includes(role.value);
+  const employee = ["employee", "supervisor", "director"].includes(role.value);
+  const needsProgramme = ["employee", "manager", "supervisor"].includes(role.value);
   document.getElementById("employee-fields").hidden = !employee;
   document.getElementById("employee-id").required = employee;
   document.getElementById("designation").required = employee;
@@ -24,7 +24,7 @@ form.addEventListener("submit", async (event) => {
   if (!form.reportValidity()) return;
   const data = new FormData(form);
   const button = form.querySelector('button[type="submit"]'); button.disabled = true;
-  status.textContent = "Sending request for administrator review…";
+  status.textContent = "Sending request for administrator reviewâ€¦";
   try {
     const result = await api("/api/access-requests", { method: "POST", body: {
       name: data.get("name"), email: data.get("email"), requested_role: data.get("role"),

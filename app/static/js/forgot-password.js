@@ -7,7 +7,7 @@ api("/api/auth/config").then((config) => {
   if (config.password_reset_email_enabled) return;
   const warning = document.getElementById("mail-warning");
   warning.hidden = false;
-  warning.textContent = "Password-reset email is not configured on this instance. Ask the administrator to set SMTP_USER and SMTP_PASSWORD.";
+  warning.textContent = "Password-reset email is not configured on this instance. Ask the administrator to configure SMTP delivery.";
 }).catch(() => {});
 
 form.addEventListener("submit", async (event) => {

@@ -1,10 +1,10 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 import json
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import notifier
-from ..auth import require_admin
+from ..auth import get_current_user, require_admin
 from ..audit import record_audit
 from ..config import STATUSES, settings
 from ..db import get_db
@@ -12,9 +12,92 @@ from ..models import AccessRequest, AuditEvent, CategoryAgentRoute, CategoryMana
 from ..schemas import AccessRequestApproval, AccessRequestCreate, UserUpdate
 from ..sheets_sync import retry_attention_jobs, sheets_configured
 from ..sla import sla_summary
+from ..reporting import REPORTS, REPORT_LABELS, build_report, csv_bytes, xlsx_bytes
 from .common import admin_recipients, iso, user_dict
 
 router = APIRouter(tags=["Administration"])
+
+
+def _require_report_role(user: User) -> None:
+    if user.role not in {"admin", "supervisor", "director"}:
+        raise HTTPException(status_code=403, detail="Reports are available to System Admins, Managers, and Directors.")
+
+
+def _report_filters(status, department_id, assigned_manager_id, category, priority, owner_state, sla_state, q):
+    return {
+        "status": status, "department_id": department_id, "assigned_manager_id": assigned_manager_id,
+        "category": category, "priority": priority, "owner_state": owner_state, "sla_state": sla_state, "q": q,
+    }
+
+
+def _scope_report_filters(filters: dict, user: User) -> dict:
+    if user.role == "supervisor":
+        if user.department_id is None:
+            raise HTTPException(status_code=403, detail="A Department Head account must be assigned a department to view reports.")
+        filters["department_id"] = user.department_id
+    return filters
+
+
+@router.get("/reports")
+def operational_reports(
+    period: str = "this_week", start_date: str | None = None, end_date: str | None = None,
+    status: str = "all", department_id: int | None = None, assigned_manager_id: int | None = None,
+    category: str | None = None, priority: str | None = None, owner_state: str | None = None,
+    sla_state: str | None = None, q: str = Query(default="", max_length=100),
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    _require_report_role(user)
+    filters = _scope_report_filters(_report_filters(status, department_id, assigned_manager_id, category, priority, owner_state, sla_state, q), user)
+    try:
+        return build_report(db, period=period, start_date=start_date, end_date=end_date,
+                            filters=filters, include_integrations=user.role == "admin")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/reports/export.csv")
+def export_operational_report_csv(
+    report: str, period: str = "this_week", start_date: str | None = None, end_date: str | None = None,
+    status: str = "all", department_id: int | None = None, assigned_manager_id: int | None = None,
+    category: str | None = None, priority: str | None = None, owner_state: str | None = None,
+    sla_state: str | None = None, q: str = Query(default="", max_length=100),
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    _require_report_role(user)
+    if report not in REPORTS:
+        raise HTTPException(status_code=422, detail="Choose a valid report.")
+    if report == "integrations" and user.role != "admin":
+        raise HTTPException(status_code=403, detail="Integration status is restricted to System Admins.")
+    filters = _scope_report_filters(_report_filters(status, department_id, assigned_manager_id, category, priority, owner_state, sla_state, q), user)
+    try:
+        result = build_report(db, period=period, start_date=start_date, end_date=end_date, filters=filters,
+                              include_integrations=report == "integrations")
+        content = csv_bytes(result, report)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(content=content, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="tns-{report}-{period}.csv"', "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/reports/export.xlsx")
+def export_operational_report_xlsx(
+    period: str = "this_week", start_date: str | None = None, end_date: str | None = None,
+    status: str = "all", department_id: int | None = None, assigned_manager_id: int | None = None,
+    category: str | None = None, priority: str | None = None, owner_state: str | None = None,
+    sla_state: str | None = None, q: str = Query(default="", max_length=100),
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    _require_report_role(user)
+    filters = _scope_report_filters(_report_filters(status, department_id, assigned_manager_id, category, priority, owner_state, sla_state, q), user)
+    try:
+        result = build_report(db, period=period, start_date=start_date, end_date=end_date, filters=filters,
+                              include_integrations=user.role == "admin")
+        content = xlsx_bytes(result, include_integrations=user.role == "admin")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="tns-help-desk-{period}.xlsx"', "X-Content-Type-Options": "nosniff"})
 
 @router.get("/summary")
 def summary(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
@@ -172,7 +255,7 @@ def notification_status(admin: User = Depends(require_admin), db: Session = Depe
         .where(NotificationJob.status.in_(("pending", "processing", "needs_attention")))
         .order_by(NotificationJob.created_at.desc()).limit(100))
     return {
-        "configured": bool(settings.smtp_user and settings.smtp_password or settings.google_chat_webhook),
+        "configured": bool(settings.smtp_configured or settings.google_chat_webhook),
         "counts": counts,
         "jobs": [{
             "id": job.id, "channel": job.channel, "status": job.status,
@@ -283,7 +366,7 @@ def approve_access_request(
     if request is None or request.status != "pending":
         raise HTTPException(status_code=404, detail="Pending access request not found.")
     department = db.get(Department, body.department_id) if body.department_id else None
-    if request.requested_role in {"employee", "manager"} and department is None:
+    if request.requested_role in {"employee", "manager", "supervisor"} and department is None:
         raise HTTPException(status_code=400, detail="Choose a department before approving this account.")
     if body.department_id and department is None:
         raise HTTPException(status_code=404, detail="That department does not exist.")
@@ -367,7 +450,7 @@ def update_user(user_id: int, body: UserUpdate, admin: User = Depends(require_ad
             raise HTTPException(status_code=404, detail="That department does not exist.")
         if not department.is_programme:
             raise HTTPException(status_code=400, detail="Choose an active organization department.")
-    if new_role in {"employee", "manager"}:
+    if new_role in {"employee", "manager", "supervisor"}:
         if new_department_id is None:
             raise HTTPException(status_code=400, detail="Assign an organization department before assigning this role.")
         assigned_department = db.get(Department, new_department_id)

@@ -11,6 +11,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from . import notifier
 from .config import AUTO_CLOSE_AFTER_HOURS, SLA_TARGETS_HOURS, settings
 from .db import SessionLocal
+from .api.common import department_head
 from .models import CategoryManagerRoute, Issue, IssueAutomationEvent, IssueReminder, NotificationJob, User, utcnow
 from .sheets_sync import enqueue_issue_sync
 
@@ -125,6 +126,9 @@ def process_workflows_once() -> int:
                 route.manager.email for route in default_routes
                 if route.manager.role == "manager" and route.manager.is_active
             )
+            head = department_head(db, issue.department_id)
+            if head:
+                recipients.add(head.email)
 
             if settings.auto_close_enabled and issue.status == "resolved" and issue.resolved_at:
                 close_at = issue.resolved_at + timedelta(hours=AUTO_CLOSE_AFTER_HOURS[issue.priority])

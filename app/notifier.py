@@ -21,12 +21,19 @@ def _enqueue(channel: str, payload: dict) -> None:
         log.exception("Could not enqueue outbound %s notification", channel)
 
 
+def enqueue_in_transaction(db, channel: str, payload: dict) -> NotificationJob:
+    """Add an outbound notification to the caller's transaction."""
+    job = NotificationJob(channel=channel, payload=json.dumps(payload), next_attempt_at=utcnow())
+    db.add(job)
+    return job
+
+
 def send_email(to: list[str], subject: str, body: str, cc: list[str] | None = None) -> None:
     to = sorted({address for address in to if address})
     cc = sorted({address for address in (cc or []) if address and address not in to})
     if not to:
         return
-    if not (settings.smtp_user and settings.smtp_password):
+    if not settings.smtp_configured:
         log.info("Email notification skipped because SMTP is not configured.")
         return
     _enqueue("email", {"to": to, "cc": cc, "subject": subject, "body": body})
@@ -42,8 +49,10 @@ def deliver_email(payload: dict) -> None:
     message["Subject"] = payload["subject"]
     message.set_content(payload["body"])
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
-        server.starttls()
-        server.login(settings.smtp_user, settings.smtp_password)
+        if settings.smtp_starttls:
+            server.starttls()
+        if settings.smtp_user and settings.smtp_password:
+            server.login(settings.smtp_user, settings.smtp_password)
         server.send_message(message)
 
 
@@ -62,8 +71,10 @@ def send_password_reset_email(to: str, name: str, reset_url: str) -> None:
     )
     try:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
-            server.starttls()
-            server.login(settings.smtp_user, settings.smtp_password)
+            if settings.smtp_starttls:
+                server.starttls()
+            if settings.smtp_user and settings.smtp_password:
+                server.login(settings.smtp_user, settings.smtp_password)
             server.send_message(message)
     except Exception:
         # Avoid logging the email body or token-bearing URL.

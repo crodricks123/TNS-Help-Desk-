@@ -43,7 +43,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     employee_id: Mapped[str] = mapped_column(String(50), default="")
     designation: Mapped[str] = mapped_column(String(120), default="")
-    role: Mapped[str] = mapped_column(String(20), default="employee")  # manager=ticket admin; supervisor=manager
+    role: Mapped[str] = mapped_column(String(20), default="employee")  # manager=department handler; supervisor=department head
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
     manager_available: Mapped[bool] = mapped_column(default=True, nullable=False)
@@ -248,7 +248,7 @@ class CategoryManagerRoute(Base):
 
 
 class CategoryAgentRoute(Base):
-    """Organization-wide category routing candidates, independent of requester department."""
+    """Legacy category candidates; the resolver filters them to the affected department."""
 
     __tablename__ = "category_agent_routes"
     __table_args__ = (UniqueConstraint("category", "manager_id", name="uq_category_agent_route"),)
@@ -323,6 +323,20 @@ class NotificationJob(Base):
     last_error: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class UserNotification(Base):
+    """Unread in-app notification, linked to a ticket the user may access."""
+
+    __tablename__ = "user_notifications"
+    __table_args__ = (Index("ix_user_notifications_user_read_created", "user_id", "read_at", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    issue_id: Mapped[int] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"), index=True)
+    message: Mapped[str] = mapped_column(String(240))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class AuditEvent(Base):

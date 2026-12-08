@@ -5,7 +5,7 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: issuedesk
-      POSTGRES_PASSWORD: issuedesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique POSTGRES_PASSWORD in .env}
       POSTGRES_DB: issuedesk
     volumes:
       - dbdata:/var/lib/postgresql/data
@@ -20,10 +20,11 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
-      DATABASE_URL: postgresql+psycopg://issuedesk:issuedesk@db:5432/issuedesk
+      DATABASE_URL: postgresql+psycopg://issuedesk:${POSTGRES_PASSWORD}@db:5432/issuedesk
       AUTH_MODE: password
+      APP_ENV: development
       RUN_BACKGROUND_WORKERS: "0"
       DB_POOL_SIZE: "5"
       DB_MAX_OVERFLOW: "2"
@@ -36,11 +37,15 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_SENDER: ${MAIL_SENDER:-}
+      GOOGLE_CHAT_WEBHOOK_URL: ${GOOGLE_CHAT_WEBHOOK_URL:-}
       GOOGLE_SHEETS_SPREADSHEET_ID: ${GOOGLE_SHEETS_SPREADSHEET_ID:-}
       GOOGLE_SHEETS_APPS_SCRIPT_URL: ${GOOGLE_SHEETS_APPS_SCRIPT_URL:-}
       GOOGLE_SHEETS_APPS_SCRIPT_TOKEN: ${GOOGLE_SHEETS_APPS_SCRIPT_TOKEN:-}
       GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE: ${GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE:-}
       GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON: ${GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON:-}
+      AI_API_URL: ${AI_API_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
 
   worker:
     build: .
@@ -49,8 +54,9 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+psycopg://issuedesk:issuedesk@db:5432/issuedesk
+      DATABASE_URL: postgresql+psycopg://issuedesk:${POSTGRES_PASSWORD}@db:5432/issuedesk
       AUTH_MODE: password
+      APP_ENV: development
       RUN_BACKGROUND_WORKERS: "1"
       SEED_DEMO: "0"
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
@@ -61,11 +67,15 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_SENDER: ${MAIL_SENDER:-}
+      GOOGLE_CHAT_WEBHOOK_URL: ${GOOGLE_CHAT_WEBHOOK_URL:-}
       GOOGLE_SHEETS_SPREADSHEET_ID: ${GOOGLE_SHEETS_SPREADSHEET_ID:-}
       GOOGLE_SHEETS_APPS_SCRIPT_URL: ${GOOGLE_SHEETS_APPS_SCRIPT_URL:-}
       GOOGLE_SHEETS_APPS_SCRIPT_TOKEN: ${GOOGLE_SHEETS_APPS_SCRIPT_TOKEN:-}
       GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE: ${GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE:-}
       GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON: ${GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON:-}
+      AI_API_URL: ${AI_API_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
 
 volumes:
   dbdata:

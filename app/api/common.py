@@ -10,7 +10,7 @@ from ..sla import sla_summary
 STATUS_LABEL = {
     "new": "New",
     "in_progress": "In progress",
-    "waiting": "Waiting on department",
+    "waiting": "Waiting for Requester",
     "resolved": "Resolved",
     "closed": "Closed",
 }
@@ -83,7 +83,12 @@ def issue_dict(issue: Issue, detail: bool = False, viewer: User | None = None) -
         ),
     }
     data.update(sla_summary(issue))
-    if viewer and viewer.role == "director":
+    targets = SLA_TARGETS_HOURS[issue.priority]
+    data["response_due_at"] = iso(issue.created_at + timedelta(hours=targets["response"]))
+    data["resolution_due_at"] = iso(issue.created_at + timedelta(hours=targets["resolution"]))
+    if viewer and viewer.role == "employee":
+        data.pop("routing_reason", None)
+    if viewer and viewer.role == "director" and issue.raised_by_id != viewer.id:
         data.pop("employee_id", None)
         data.pop("designation", None)
         data.pop("employee_email", None)
@@ -98,7 +103,17 @@ def issue_dict(issue: Issue, detail: bool = False, viewer: User | None = None) -
             {"summary": u.summary, "by": u.changed_by.name if u.changed_by else "System", "at": iso(u.created_at)}
             for u in issue.updates
         ] + [
-            {"summary": event.summary, "by": "System", "at": iso(event.created_at)}
+            {
+                "summary": (
+                    "Ticket created and assigned to support."
+                    if viewer and viewer.role == "employee" and issue.assigned_manager_id
+                    else "Ticket created. A System Admin will assign this ticket."
+                    if viewer and viewer.role == "employee"
+                    else event.summary
+                ),
+                "by": "System",
+                "at": iso(event.created_at),
+            }
             for event in issue.automation_events
         ] + [
             {
@@ -158,7 +173,7 @@ def can_view(user: User, issue: Issue) -> bool:
     if user.role == "director":
         return True
     if user.role == "supervisor":
-        return True
+        return issue.department_id == user.department_id or issue.raised_by_id == user.id
     return issue.raised_by_id == user.id
 
 
@@ -168,55 +183,64 @@ def admin_recipients(db: Session) -> list[str]:
 
 
 def resolve_manager_route(
-    db: Session, category: str, priority: str = "normal"
+    db: Session, category: str, priority: str = "normal", department_id: int | None = None
 ) -> tuple[User | None, str]:
-    """Choose a ticket admin across the organization using skills and open load."""
+    """Route within the affected department; never silently send work elsewhere."""
     mode = db.get(RuntimeSetting, "capr_mode")
     capr_mode = mode.value if mode and mode.value in {"active", "observe"} else settings.capr_mode
-    all_managers = list(db.scalars(select(User).where(
-        User.role == "manager", User.is_active.is_(True), User.manager_available.is_(True),
-    ).order_by(User.id)))
-    explicit = list(db.scalars(select(CategoryAgentRoute).where(
-        CategoryAgentRoute.category == category,
-    ).order_by(CategoryAgentRoute.id)))
-    if not explicit:
-        explicit = list(db.scalars(select(CategoryAgentRoute).where(
-            CategoryAgentRoute.category == "*",
-        ).order_by(CategoryAgentRoute.id)))
-    if not explicit:
-        # Older installations may have category assignment rows from the former
-        # programme based route table. Treat matching categories organization-wide.
-        explicit = list(db.scalars(select(CategoryManagerRoute).where(
-            CategoryManagerRoute.category == category,
-        ).order_by(CategoryManagerRoute.id)))
-        if not explicit:
-            explicit = list(db.scalars(select(CategoryManagerRoute).where(
-                CategoryManagerRoute.category == "*",
-            ).order_by(CategoryManagerRoute.id)))
-    explicit_ids = {route.manager_id for route in explicit}
-    candidates = [manager for manager in all_managers if manager.id in explicit_ids]
-    used_exact = bool(candidates)
-    if not candidates:
-        skilled = [manager for manager in all_managers if category.casefold() in {
-            value.strip().casefold() for value in (manager.manager_skills or "").split(",") if value.strip()
-        }]
-        candidates = skilled or all_managers
-    if not candidates:
-        return None, "Routing exception: no active, available ticket administrator is configured."
+    if department_id is None:
+        return None, "No affected department was supplied; ticket is awaiting System Admin assignment."
 
+    department_agents = list(db.scalars(select(User).where(
+        User.role == "manager",
+        User.department_id == department_id,
+        User.is_active.is_(True),
+        User.manager_available.is_(True),
+    ).order_by(User.id)))
+    agent_by_id = {agent.id: agent for agent in department_agents}
+    manager_ids = [agent.id for agent in department_agents]
+    exact_routes = list(db.scalars(select(CategoryManagerRoute).where(
+        CategoryManagerRoute.department_id == department_id,
+        CategoryManagerRoute.category == category,
+    ).order_by(CategoryManagerRoute.id)))
+    default_routes = list(db.scalars(select(CategoryManagerRoute).where(
+        CategoryManagerRoute.department_id == department_id,
+        CategoryManagerRoute.category == "*",
+    ).order_by(CategoryManagerRoute.id)))
+    exact = [agent_by_id[route.manager_id] for route in exact_routes if route.manager_id in agent_by_id]
+    defaults = [agent_by_id[route.manager_id] for route in default_routes if route.manager_id in agent_by_id]
+    department_category_agents = list(db.scalars(
+        select(User)
+        .join(CategoryAgentRoute, CategoryAgentRoute.manager_id == User.id)
+        .where(
+            CategoryAgentRoute.category == category,
+            User.id.in_(manager_ids),
+        )
+        .order_by(CategoryAgentRoute.id)
+    ))
     workload: dict[int, int] = {}
     last_assigned: dict[int, object] = {}
-    manager_ids = [manager.id for manager in all_managers]
     active = list(db.scalars(select(Issue).where(
         Issue.assigned_manager_id.in_(manager_ids),
         Issue.status.notin_(["resolved", "closed"]),
     )))
     for issue in active:
         workload[issue.assigned_manager_id] = workload.get(issue.assigned_manager_id, 0) + 1
-    if capr_mode == "active":
-        candidates = [manager for manager in candidates if workload.get(manager.id, 0) < manager.manager_capacity]
-        if not candidates:
-            return None, "Routing exception: all eligible ticket administrators are at capacity."
+    candidates = []
+    route_source = "department handler"
+    for group, source in (
+        (exact, "department category rule"),
+        (department_category_agents, "category specialists in this department"),
+        (defaults, "department default route"),
+        (department_agents, "department handler fallback"),
+    ):
+        eligible = [manager for manager in group if workload.get(manager.id, 0) < manager.manager_capacity]
+        if eligible:
+            candidates = eligible
+            route_source = source
+            break
+    if not candidates:
+        return None, "Routing exception: no available in-capacity handler is configured for this department. Ticket is visible to the System Admin team for assignment."
     recent = db.execute(
         select(Issue.assigned_manager_id, Issue.created_at)
         .where(Issue.assigned_manager_id.in_(manager_ids))
@@ -254,8 +278,8 @@ def resolve_manager_route(
     selected = ranked[0] if capr_mode == "active" else candidates[0]
     selected_factors = factors[selected.id]
     reason = (
-        f"CAPR-v1 {capr_mode}; {'category rule' if used_exact else 'skill and workload'} route "
-        f"({category}); {len(ranked)} eligible candidates; assigned to {selected.name}. "
+        f"CAPR-v1 {capr_mode}; {route_source} route "
+        f"for department {department_id} ({category}); {len(ranked)} eligible departmental candidates; assigned to {selected.name}. "
         f"Selected score {selected_factors[0]:.0f}: headroom {selected_factors[1]:.0f}, "
         f"category skill {selected_factors[2]:.0f}, deadline readiness {selected_factors[3]:.0f}, "
         f"rotation fairness {selected_factors[4]:.0f}."
@@ -264,6 +288,9 @@ def resolve_manager_route(
 
 
 def department_head(db: Session, department_id: int) -> User | None:
-    """Former department-head CC hook; organization-wide ticket routing owns notifications now."""
-    del db, department_id
-    return None
+    """Return the active department head for ticket visibility/notification CC."""
+    return db.scalar(select(User).where(
+        User.role == "supervisor",
+        User.department_id == department_id,
+        User.is_active.is_(True),
+    ).order_by(User.id).limit(1))

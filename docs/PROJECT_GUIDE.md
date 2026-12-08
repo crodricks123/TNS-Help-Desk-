@@ -8,12 +8,12 @@ Use the current organization workflow in [BRD.md](BRD.md) as the product baselin
 |---|---|
 | `app/main.py` | FastAPI setup, request security and web process lifecycle. |
 | `app/api/system.py` | Health, authentication configuration, profile and organization department endpoints. |
-| `app/api/routing.py` | Global problem-category to Ticket Admin candidate rules. |
+| `app/api/routing.py` | Department/category routing and System Admin assignment mode. |
 | `app/api/tickets.py` | Incident/service-request intake, organization queue, comments, attachments and triage. |
 | `app/api/admin.py` | System Admin dashboard, access, users, audit and reporting operations. |
 | `app/auth.py`, `app/api/authentication.py`, `app/passwords.py` | Sessions, role enforcement, password hashing and one-time reset links. |
 | `app/models.py`, `app/db.py` | PostgreSQL/SQLite persistence, indexes and forward schema migration. |
-| `app/priority.py`, `app/sla.py`, `app/api/common.py` | Priority assessment, deadline calculations and fair global assignment. |
+| `app/priority.py`, `app/sla.py`, `app/api/common.py` | Priority assessment, deadline calculations and fair department-scoped assignment. |
 | `app/worker.py`, `app/workflow.py`, `app/sheets_sync.py` | Durable ticket notifications, lifecycle jobs and optional Sheets reporting. |
 | `app/static/index.html`, `app/static/js/app.js` | Responsive role-aware workspace and ticket operations. |
 
@@ -25,10 +25,10 @@ Configure Google Workspace SMTP values to deliver password-reset links and ticke
 
 ## System Admin operations
 
-- Approve employee and Ticket Admin account requests. Assign each employee a current department.
-- Activate the appropriate Ticket Admin users, set their availability, skills and open-ticket capacity.
-- Add multiple Ticket Admin candidates to categories where explicit routing is needed. Otherwise automatic assignment uses skill and workload fallback.
-- Review ownership exceptions, SLA pressure, queue activity, reporting sync and notification health.
+- Approve Employee, Department Head and Director account requests; assign department-bound roles to the right department.
+- Activate Department Handlers; set the correct department, category skills, availability and open-ticket capacity.
+- Add department/category routes and a default route for each department. Automatic assignment never falls back to another department.
+- Review unassigned exceptions, SLA pressure, priority order, queue activity, reports and notification health. System Admins receive ticket notifications; Department Heads receive their department notices.
 - Administer ticket types, categories and department choices. Do not use historical programme names as new employee departments.
 
 ## Before production

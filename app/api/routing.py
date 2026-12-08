@@ -9,7 +9,7 @@ from ..models import CategoryAgentRoute, CategoryManagerRoute, Department, Runti
 from ..config import settings
 from ..schemas import CaprModeUpdate, CategoryAgentRouteUpdate, ManagerRouteUpdate
 
-router = APIRouter(tags=["Programme routing"])
+router = APIRouter(tags=["Department routing"])
 
 
 @router.get("/capr-mode")
@@ -134,7 +134,7 @@ def set_routing(
             raise HTTPException(status_code=422, detail="Choose an active ticket category or the default route.")
     programme = db.get(Department, body.department_id)
     if programme is None or not programme.is_programme:
-        raise HTTPException(status_code=404, detail="That active programme does not exist.")
+        raise HTTPException(status_code=404, detail="That active department does not exist.")
     manager = db.get(User, body.manager_id)
     if manager is None or manager.role != "manager" or manager.department_id != body.department_id:
         raise HTTPException(status_code=400, detail="Choose a manager assigned to this department.")
@@ -153,8 +153,8 @@ def set_routing(
             manager_id=manager.id,
         )
         db.add(route)
-        record_audit(db, admin, "route.candidate_added", "programme_route", body.department_id, {
-            "programme": programme.name, "category": body.category,
+        record_audit(db, admin, "route.candidate_added", "department_route", body.department_id, {
+            "department": programme.name, "category": body.category,
             "manager_id": manager.id, "manager_email": manager.email,
         })
     # Routes are candidate lists. Saving a second manager adds an eligible
@@ -176,8 +176,8 @@ def remove_routing(route_id: int, admin: User = Depends(require_admin), db: Sess
         ).limit(1))
         if remaining is None:
             raise HTTPException(status_code=400, detail="Keep at least one default backup owner for each programme.")
-    record_audit(db, admin, "route.candidate_removed", "programme_route", route.id, {
-        "programme": route.department.name, "category": route.category,
+    record_audit(db, admin, "route.candidate_removed", "department_route", route.id, {
+        "department": route.department.name, "category": route.category,
         "manager_id": route.manager_id,
     })
     db.delete(route)

@@ -2,7 +2,7 @@
 
 ## Purpose and boundaries
 
-One employee-support service desk serves the whole organization. Each ticket records the employee's organization department for reporting and context, but ownership routes across the organization by problem category. PostgreSQL is authoritative; Google Sheets is optional reporting.
+One employee-support service desk serves the whole organization. Every ticket is routed to an available handler in the department responsible for the problem. System Admins stay informed and own routing exceptions. PostgreSQL is authoritative; Google Sheets is optional reporting.
 
 The first release focuses on employee incidents and service requests. It includes a clear lifecycle, searchable help, controlled escalation, workload-aware assignment, visible SLAs, reporting and clear integration boundaries. Enterprise CMDB, autonomous AI decisions, and vendor-specific dependencies are deferred.
 
@@ -16,13 +16,13 @@ The first release focuses on employee incidents and service requests. It include
 
 ## Roles and permissions
 
-- **System Admin**: approves accounts, sets roles, maintains departments/categories/routing rules, assigns or reassigns ticket ownership, and reviews audit, SLA, workload and integration reports.
-- **Agent / Ticket Admin**: department specialists available for problem-category routing. They can view tickets assigned to them and tickets they raised. They can work assigned tickets by changing status and priority, replying publicly, adding internal notes and attachments.
-- **Manager**: can view the organization-wide ticket queue, monitor progress and reassign tickets to an active, available Ticket Admin. Managers cannot change ticket status or edit ticket conversations.
-- **Employee**: submits and follows tickets raised under their account; can search help and add information to their own ticket conversation.
-- **Director**: can view the organization-wide ticket queue, monitor progress and reassign tickets to an active, available Ticket Admin. Directors cannot change ticket status or edit ticket conversations.
+- **Employee**: raises and follows their tickets, searches help and provides information in the ticket conversation. Employee ID, name, designation, email and department are recorded on each ticket.
+- **Department Head** (`supervisor`): an employee with a department assignment. Sees and tracks that department's tickets, is copied on notifications, and may reassign tickets within their department with a required reason. Cannot edit ticket status or conversations.
+- **Director** (`director`): an employee who can track tickets across departments and reassign handlers with a required reason. Cannot edit ticket status or conversations.
+- **System Admin** (`admin`): approves accounts, manages departments and categories, configures routes, monitors all tickets and receives ticket notifications. Handles unassigned routing exceptions.
+- **Department Handler** (`manager`, existing application role): works tickets assigned to them in their department; updates status and priority, replies, adds internal notes/files and resolves tickets. Can raise and follow their own tickets.
 
-The database/API role values are `admin` (System Admin), `manager` (Agent / Ticket Admin), `supervisor` (Manager), `director`, and `employee`. The UI presents the role names above. Managers and Directors are distinct from Agents / Ticket Admins: they review the full queue and can reassign work, while Agents / Ticket Admins work their assigned queue.
+The System Admin approves all access. Department Head access requires an assigned department; Head and Director access requests capture employee ID and designation. A Department Head can only see its department tickets and route assignments. The Director and System Admin can see all departments.
 
 ## Organization and ticket information
 
@@ -38,25 +38,27 @@ Each ticket records:
 
 ## Routing and lifecycle
 
-1. The employee searches self-service articles and submits an incident or service request with a category and impact details.
-2. The server validates the employee account, department, ticket fields and category, then estimates priority from the ticket details.
-3. For the problem category, the server considers explicit System Admin configured Agent / Ticket Admin candidates. If no category candidates are set, it matches Ticket Admin category skills; if no skills match, all available Ticket Admins are considered.
-4. Ineligible or unavailable agents and agents at capacity are skipped. In active CAPR mode, the assignment score considers open workload and capacity headroom, category skills, urgency, SLA deadline pressure and rotation fairness. The stored explanation makes each assignment understandable. In observe mode, scores are recorded while the configured candidate order is retained.
-5. If no eligible agent exists, the ticket remains visible as unassigned and a System Admin can assign it. The employee and the relevant support administrators receive notifications.
-6. The assigned Ticket Admin works the issue through New, In Progress, Waiting for Requester, Resolved and Closed. Employees can provide additional information in the ticket conversation. Meaningful changes and comments are retained in ticket history.
-7. The app shows response/resolution deadline cues, status filters and operational reports. Email, optional chat and optional Sheets reporting are handled outside the ticket transaction and do not block ticket handling.
+1. The requester searches help and submits an incident or service request with an affected department, category and impact description.
+2. The server validates account access, employee details, department and category, then assesses priority from the issue impact.
+3. Routing checks a matching department/category rule, then the department's default handler route. If routes are not configured, it considers available handlers belonging only to that department. It never routes a ticket to another department automatically.
+4. Inactive, unavailable or at-capacity handlers are excluded. Among eligible handlers, active routing weighs capacity headroom, category skill, existing SLA load and rotation fairness. The assignment and explanation are recorded.
+5. If no eligible departmental handler exists, the ticket stays unassigned, System Admins are notified, and System Admin or the Department Head can assign an available handler in that department. Manual reassignment requires a reason and is retained in history and audit records.
+6. The requester, assigned handler and System Admin team are notified; the Department Head is copied on ticket notifications. Ticket comments and status updates keep participants informed.
+7. Tickets move through New, In Progress, Waiting for Requester, Resolved and Closed. Each change, conversation entry and attachment is tracked. SLA cues, reporting and optional integrations remain visible to authorized users.
 
 ## Functional requirements
 
 - One email/password login; password recovery by configured Google Workspace SMTP.
-- Admin-approved account access; employees get a department, support staff are organization-wide.
-- Global category routing with availability, capacity and skill settings; assignments record a human-readable reason.
+- Admin-approved account access; employees and Department Heads are assigned to a department, while Directors and System Admins have organization-wide oversight.
+- Department/category routing with availability, capacity and skill settings; no automatic cross-department assignment; assignments record a human-readable reason.
 - CAPR active/observe mode is selectable by a System Admin and stored centrally so all web workers use the same assignment behavior.
-- Cross-organization ticket visibility for System Admins, Managers and Directors. Ticket Admins see tickets assigned to them and tickets they raised; employees see tickets they raised.
-- Ticket Admins and System Admins can work ticket status, priority, replies and internal notes. Managers and Directors can reassign to active, available Ticket Admins, with a required reason, but cannot edit ticket work or conversations.
+- System Admins and Directors see the organization queue; Department Heads see their department; handlers see assigned tickets; employees see tickets they raised.
+- Department Handlers and System Admins can work ticket status, priority, replies and internal notes. Department Heads can reassign within their department; Directors and System Admins can reassign organization-wide, each with a required reason.
 - Searchable employee knowledge, incident/service-request forms, ticket comments, internal notes, supported file attachments and full history.
 - Visible SLA states and deadline cues, department/category/priority workload reporting, and CSV/print export.
 - Optional asynchronous email, Google Chat and Google Sheets reporting with clear configuration boundaries.
+
+Open queues resolve in priority order (Critical, High, Normal, Low), oldest first within each priority. The ticket reference, ownership, status, priority, SLA clocks, comments, attachments and changes remain in the database-backed history.
 
 ## Security and outstanding service-policy decisions
 

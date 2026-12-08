@@ -7,7 +7,7 @@ app/
   api/                  HTTP route groups and API serialization
     __init__.py         /api router composition
     system.py           health, auth config, profile and department endpoints
-    routing.py          global problem-category to Ticket Admin rules
+    routing.py          department/category handler routes
     tickets.py          ticket intake, queues, comments and triage endpoints
     admin.py            dashboard, access administration and Sheets operations
     common.py           API response serialization and shared query helpers
@@ -52,11 +52,11 @@ For larger UI changes, prefer adding a focused feature module and passing state/
 
 Runtime values are read in `config.py` from environment variables. `.env.example` documents local configuration; it contains placeholders only. Do not commit `.env`, credentials, connection strings, webhook URLs, or real user data. Deployment injects secrets through protected App Service settings or a secret store. Invalid numeric settings fail at startup with the setting name and expected shape.
 
-Organization departments, categories, statuses and provisional priority targets are code-owned defaults in `config.py`; environment values configure deployments and integrations. Do not use environment variables to supply arbitrary executable behavior. CAPR has two modes: `active` ranks and assigns eligible Ticket Admins (the current default), while `observe` records scores and retains configured candidate order. A System Admin can save the mode in the shared `runtime_settings` table; `CAPR_MODE` is the fallback until an override exists. Assignment capacity controls ticket workload; Gunicorn workers and Azure App Service instances handle HTTP concurrency separately.
+Organization departments, categories, statuses and provisional priority targets are code-owned defaults in `config.py`; environment values configure deployments and integrations. Do not use environment variables to supply arbitrary executable behavior. CAPR has two modes: `active` ranks and assigns eligible handlers in the affected department (the current default), while `observe` records scores and retains configured candidate order. A System Admin can save the mode in the shared `runtime_settings` table; `CAPR_MODE` is the fallback until an override exists. Assignment capacity controls ticket workload; Gunicorn workers and Azure App Service instances handle HTTP concurrency separately.
 
 ## Persistence and background work
 
-The relational database is authoritative. `db.get_db` creates request-scoped sessions and rolls back on handler failures. Employees and Ticket Admins have separate API permissions; category-to-agent candidates are global and independent of the employee department. Tickets retain department and category snapshots for reporting. Ticket files are stored as database binary data with per-file and per-ticket limits. A ticket and its Sheets outbox entry are committed together. Email, Chat and Sheets are adapters outside the request's source-of-truth transaction. Optional AI drafts use an explicitly configured OpenAI-compatible HTTPS endpoint and require an assigned Ticket Admin action; internal notes are excluded from prompts. Web instances set `RUN_BACKGROUND_WORKERS=0`; a limited `python -m app.worker` process handles durable jobs. PostgreSQL pool size and overflow are explicitly bounded per process. Do not put external network calls inside a database transaction.
+The relational database is authoritative. `db.get_db` creates request-scoped sessions and rolls back on handler failures. Employee, Department Head, Director, System Admin and handler access are enforced separately; ticket routing is constrained to the affected department; exact category routes and a department default are considered before the available same-department fallback. Tickets retain department and category snapshots for reporting. Ticket files are stored as database binary data with per-file and per-ticket limits. A ticket and its Sheets outbox entry are committed together. Email, Chat and Sheets are adapters outside the request's source-of-truth transaction. Optional AI drafts use an explicitly configured OpenAI-compatible HTTPS endpoint and require an assigned Department Handler action; internal notes are excluded from prompts. Web instances set `RUN_BACKGROUND_WORKERS=0`; a limited `python -m app.worker` process handles durable jobs. PostgreSQL pool size and overflow are explicitly bounded per process. Do not put external network calls inside a database transaction.
 
 ## Error handling
 

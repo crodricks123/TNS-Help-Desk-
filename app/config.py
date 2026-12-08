@@ -3,9 +3,26 @@ import os
 from pathlib import Path
 
 
-def _load_local_mail_settings() -> None:
-    """Read only mail-related values from a local .env without another dependency."""
-    allowed = {"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "MAIL_SENDER", "APP_URL"}
+def _load_local_settings() -> None:
+    """Read explicitly allowed local settings from .env without another dependency."""
+    allowed = {
+        "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_STARTTLS", "MAIL_SENDER", "APP_URL",
+        "SEED_LOCAL_TEST_ACCOUNTS",
+        "LOCAL_TEST_ADMIN_EMAIL", "LOCAL_TEST_ADMIN_PASSWORD",
+        "LOCAL_TEST_EMPLOYEE_EMAIL", "LOCAL_TEST_EMPLOYEE_PASSWORD",
+        "LOCAL_TEST_EMPLOYEE_2_EMAIL", "LOCAL_TEST_EMPLOYEE_2_PASSWORD",
+        "LOCAL_TEST_EMPLOYEE_3_EMAIL", "LOCAL_TEST_EMPLOYEE_3_PASSWORD",
+        "LOCAL_TEST_EMPLOYEE_4_EMAIL", "LOCAL_TEST_EMPLOYEE_4_PASSWORD",
+        "LOCAL_TEST_EMPLOYEE_5_EMAIL", "LOCAL_TEST_EMPLOYEE_5_PASSWORD",
+        "LOCAL_TEST_TICKET_ADMIN_EMAIL", "LOCAL_TEST_TICKET_ADMIN_PASSWORD",
+        "LOCAL_TEST_TICKET_ADMIN_2_EMAIL", "LOCAL_TEST_TICKET_ADMIN_2_PASSWORD",
+        "LOCAL_TEST_TICKET_ADMIN_3_EMAIL", "LOCAL_TEST_TICKET_ADMIN_3_PASSWORD",
+        "LOCAL_TEST_TICKET_ADMIN_4_EMAIL", "LOCAL_TEST_TICKET_ADMIN_4_PASSWORD",
+        "LOCAL_TEST_TICKET_ADMIN_5_EMAIL", "LOCAL_TEST_TICKET_ADMIN_5_PASSWORD",
+        "LOCAL_TEST_MANAGER_EMAIL", "LOCAL_TEST_MANAGER_PASSWORD",
+        "LOCAL_TEST_DIRECTOR_EMAIL", "LOCAL_TEST_DIRECTOR_PASSWORD",
+        "PASSWORD_HASH_CONCURRENCY",
+    }
     env_file = Path(__file__).resolve().parent.parent / ".env"
     try:
         lines = env_file.read_text(encoding="utf-8").splitlines()
@@ -24,7 +41,7 @@ def _load_local_mail_settings() -> None:
         os.environ.setdefault(name, value)
 
 
-_load_local_mail_settings()
+_load_local_settings()
 
 
 def _csv(value: str) -> list[str]:
@@ -44,9 +61,16 @@ def _int_env(name: str, default: int, *, minimum: int | None = None) -> int:
 
 class Settings:
     def __init__(self) -> None:
+        on_vercel = bool(os.getenv("VERCEL") or os.getenv("VERCEL_URL"))
+        self.app_env = os.getenv("APP_ENV", "development").strip().lower()
         # SQLite for local runs, PostgreSQL in Azure, e.g.
         # postgresql+psycopg://user:pass@server.postgres.database.azure.com:5432/issuedesk?sslmode=require
         self.database_url = os.getenv("DATABASE_URL", "sqlite:///./issuedesk.db")
+        if on_vercel and self.database_url.lower().startswith("sqlite:"):
+            raise RuntimeError(
+                "Vercel deployments require a shared PostgreSQL DATABASE_URL. "
+                "Configure DATABASE_URL in the Vercel project environment settings."
+            )
 
         # "password" : application-managed email/password sessions.
         # "dev"      : the browser picks a demo user. Local use only.
@@ -55,6 +79,12 @@ class Settings:
         self.auth_mode = os.getenv("AUTH_MODE", "password").strip().lower()
         if self.auth_mode not in {"dev", "easyauth", "password"}:
             raise RuntimeError("AUTH_MODE must be 'password', 'dev' or 'easyauth'.")
+        if self.auth_mode == "dev" and (
+            on_vercel
+            or os.getenv("WEBSITE_SITE_NAME")
+            or self.app_env in {"production", "prod", "staging"}
+        ):
+            raise RuntimeError("AUTH_MODE=dev is only allowed in a local development environment.")
         if self.auth_mode == "easyauth" and self.database_url.lower().startswith("sqlite:"):
             raise RuntimeError("AUTH_MODE=easyauth requires a shared PostgreSQL DATABASE_URL.")
         self.identity_recovery_url = os.getenv(
@@ -65,11 +95,13 @@ class Settings:
         self.capr_mode = os.getenv("CAPR_MODE", "active").strip().lower()
         if self.capr_mode not in {"observe", "active"}:
             raise RuntimeError("CAPR_MODE must be 'observe' or 'active'.")
-        self.run_background_workers = os.getenv("RUN_BACKGROUND_WORKERS", "1") == "1"
+        default_workers = "0" if on_vercel else "1"
+        self.run_background_workers = os.getenv("RUN_BACKGROUND_WORKERS", default_workers) == "1"
         self.sla_targets_approved = os.getenv("SLA_TARGETS_APPROVED", "0") == "1"
         self.auto_close_enabled = os.getenv("AUTO_CLOSE_ENABLED", "0") == "1"
         self.db_pool_size = _int_env("DB_POOL_SIZE", 5, minimum=1)
         self.db_max_overflow = _int_env("DB_MAX_OVERFLOW", 2, minimum=0)
+        self.password_hash_concurrency = _int_env("PASSWORD_HASH_CONCURRENCY", 2, minimum=1)
 
         # Only addresses ending in this domain may use the app (blank = any).
         self.allowed_email_domain = os.getenv("ALLOWED_EMAIL_DOMAIN", "").strip().lower().lstrip("@")
@@ -83,13 +115,22 @@ class Settings:
 
         # Email alerts go out through a Google Workspace mailbox over SMTP.
         # Use a dedicated mailbox such as issuedesk@yourorg.org with an app password.
-        # Leave SMTP_USER or SMTP_PASSWORD blank to disable outbound email,
-        # including password-reset delivery.
+        # Local unauthenticated SMTP is allowed only for loopback hosts. Remote
+        # mail providers require both credentials and should use STARTTLS.
         self.smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
         self.smtp_port = _int_env("SMTP_PORT", 587, minimum=1)
         self.smtp_user = os.getenv("SMTP_USER", "")
         self.smtp_password = os.getenv("SMTP_PASSWORD", "")
-        self.mail_sender = os.getenv("MAIL_SENDER", "") or self.smtp_user
+        self.smtp_starttls = os.getenv("SMTP_STARTTLS", "1").strip().lower() not in {"0", "false", "no", "off"}
+        self.smtp_local_no_auth = (
+            self.smtp_host.strip().lower() in {"localhost", "127.0.0.1", "::1"}
+            and self.smtp_port == 1025
+        )
+        self.mail_sender = os.getenv("MAIL_SENDER", "") or self.smtp_user or ("issuedesk@localhost" if self.smtp_local_no_auth else "")
+        self.smtp_configured = bool(
+            self.mail_sender
+            and ((self.smtp_user and self.smtp_password) or (self.smtp_local_no_auth and not self.smtp_user and not self.smtp_password))
+        )
 
         # Optional: a Google Chat space incoming-webhook URL. New issues are
         # also posted there so the whole admin team sees them.
@@ -117,7 +158,10 @@ class Settings:
         self.ai_enabled = bool(self.ai_api_url and self.ai_model and self.ai_api_key)
 
         # Public address of the app, used for links inside alerts.
-        default_app_url = "http://127.0.0.1:8000" if self.auth_mode == "password" else ""
+        if os.getenv("VERCEL_URL"):
+            default_app_url = f"https://{os.environ['VERCEL_URL']}"
+        else:
+            default_app_url = "http://127.0.0.1:8000" if self.auth_mode == "password" else ""
         self.app_url = os.getenv("APP_URL", default_app_url).rstrip("/")
         if self.auth_mode == "password" and self.app_url and not (
             self.app_url.lower().startswith("https://")
@@ -125,6 +169,8 @@ class Settings:
             or self.app_url.lower().startswith("http://127.0.0.1")
         ):
             raise RuntimeError("APP_URL must use HTTPS except for local development.")
+        if self.app_env in {"production", "prod", "staging"} and self.auth_mode == "password" and not self.app_url.lower().startswith("https://"):
+            raise RuntimeError("APP_URL must use HTTPS when password authentication is deployed.")
         self.auth_session_hours = _int_env("AUTH_SESSION_HOURS", 12, minimum=1)
 
         # Create demo users on first start (local use only).

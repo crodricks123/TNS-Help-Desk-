@@ -13,6 +13,7 @@
   const count = document.getElementById("public-help-count");
   const clear = document.getElementById("public-help-clear");
   if (!form || !input || !results || !count || !clear) return;
+  const feedback = new Map();
 
   function render() {
     const query = input.value.trim().toLocaleLowerCase();
@@ -26,10 +27,14 @@
     clear.hidden = !query;
     count.textContent = `${matches.length} ${matches.length === 1 ? "help article" : "help articles"} found`;
     if (!matches.length) {
-      results.innerHTML = `<div class="public-help-empty"><h2>No matching help articles</h2><p>Try a different phrase. If the issue remains, sign in to raise a ticket.</p><a class="btn primary" href="/login.html">Sign in to raise a ticket</a></div>`;
+      results.innerHTML = `<div class="public-help-empty"><h2>No matching article</h2><p>Try a different phrase, or sign in to raise a ticket.</p><a class="btn primary" href="/login.html">Raise a ticket</a></div>`;
       return;
     }
-    results.innerHTML = matches.map((article) => `<article class="public-help-article"><h2>${escapeHtml(article.title)}</h2><p>${escapeHtml(article.body)}</p><a href="/login.html">Still need help? Sign in to raise a ticket</a></article>`).join("");
+    results.innerHTML = matches.map((article) => {
+      const value = feedback.get(article.title) || "";
+      const response = value ? `<p class="help-feedback-status" role="status">Demo feedback recorded for this page only.</p>` : "";
+      return `<article class="public-help-article"><span class="draft-article-tag">Draft content · sample article</span><h2>${escapeHtml(article.title)}</h2><p>${escapeHtml(article.body)}</p><div class="article-feedback" aria-label="Rate this sample article"><span>Was this helpful?</span><button type="button" data-feedback-article="${escapeHtml(article.title)}" data-feedback-value="yes" aria-pressed="${value === "yes"}">Helpful</button><button type="button" data-feedback-article="${escapeHtml(article.title)}" data-feedback-value="no" aria-pressed="${value === "no"}">Not helpful</button></div>${response}<a href="/login.html">Still need help? Sign in to raise a ticket</a></article>`;
+    }).join("");
   }
   function escapeHtml(value) {
     return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
@@ -39,10 +44,18 @@
   clear.addEventListener("click", () => { input.value = ""; render(); input.focus(); });
   results.addEventListener("click", (event) => {
     const topic = event.target.closest("[data-help-topic]");
-    if (!topic) return;
-    input.value = topic.dataset.helpTopic;
-    render();
-    input.focus();
+    if (topic) {
+      input.value = topic.dataset.helpTopic;
+      render();
+      input.focus();
+      return;
+    }
+    const button = event.target.closest("[data-feedback-article]");
+    if (button) {
+      feedback.set(button.dataset.feedbackArticle, button.dataset.feedbackValue);
+      render();
+      results.querySelector(`[data-feedback-article="${CSS.escape(button.dataset.feedbackArticle)}"][data-feedback-value="${button.dataset.feedbackValue}"]`)?.focus();
+    }
   });
   render();
 })();

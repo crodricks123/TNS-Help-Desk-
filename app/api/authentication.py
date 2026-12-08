@@ -1,6 +1,7 @@
 """Application-managed sign-in and password recovery endpoints."""
 import logging
 import hashlib
+from threading import BoundedSemaphore
 from datetime import timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -16,6 +17,20 @@ from ..passwords import hash_password, new_token, token_digest, verify_password
 
 log = logging.getLogger("issuedesk.auth")
 router = APIRouter(tags=["Authentication"])
+# Make failed logins for unknown addresses take the same expensive hash path as
+# failed logins for provisioned accounts, reducing account-enumeration timing.
+DUMMY_PASSWORD_HASH = hash_password(new_token())
+_password_hash_slots = BoundedSemaphore(settings.password_hash_concurrency)
+
+
+def _with_password_hash_slot(operation, *args):
+    """Bound concurrent memory-hard hashes to protect multi-worker instances."""
+    if not _password_hash_slots.acquire(timeout=5):
+        raise HTTPException(status_code=429, detail="Sign-in service is busy. Try again shortly.")
+    try:
+        return operation(*args)
+    finally:
+        _password_hash_slots.release()
 GENERIC_RESET_RESPONSE = {
     "message": "If the address belongs to an active account, a password reset link will be sent shortly."
 }
@@ -54,6 +69,7 @@ def login(body: LoginInput, request: Request, response: Response, db: Session = 
     client_host = request.client.host if request.client else "unknown"
     attempt_hash = hashlib.sha256(f"{email}\0{client_host}".encode("utf-8")).hexdigest()
     now = utcnow()
+    db.execute(delete(AuthSession).where(AuthSession.expires_at <= now))
     failures = db.scalar(select(func.count(LoginFailure.id)).where(
         LoginFailure.attempt_hash == attempt_hash,
         LoginFailure.created_at >= now - timedelta(minutes=15),
@@ -62,11 +78,11 @@ def login(body: LoginInput, request: Request, response: Response, db: Session = 
         raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again in 15 minutes.")
     domain = settings.allowed_email_domain
     user = db.scalar(select(User).where(User.email == email))
-    if (domain and not email.endswith("@" + domain)) or user is None or not user.is_active:
-        db.add(LoginFailure(attempt_hash=attempt_hash, created_at=now))
-        db.commit()
-        raise HTTPException(status_code=401, detail="Email or password is incorrect.")
-    if not verify_password(body.password, user.password_hash):
+    domain_allowed = not domain or email.endswith("@" + domain)
+    valid_user = user is not None and user.is_active and bool(user.password_hash) and domain_allowed
+    password_hash = user.password_hash if valid_user else DUMMY_PASSWORD_HASH
+    password_matches = _with_password_hash_slot(verify_password, body.password, password_hash)
+    if not valid_user or not password_matches:
         db.add(LoginFailure(attempt_hash=attempt_hash, created_at=now))
         db.commit()
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
@@ -115,8 +131,8 @@ def forgot_password(
         db.flush()
     if user is None or not user.is_active:
         return GENERIC_RESET_RESPONSE
-    if not (settings.smtp_user and settings.smtp_password and settings.mail_sender):
-        log.warning("Password reset requested but Google SMTP is not configured.")
+    if not settings.smtp_configured:
+        log.warning("Password reset requested but SMTP delivery is not configured.")
         return GENERIC_RESET_RESPONSE
 
     now = utcnow()
@@ -147,16 +163,18 @@ def reset_password(body: ResetPasswordInput, response: Response, db: Session = D
         raise HTTPException(status_code=404, detail="Not found.")
     token_hash = token_digest(body.token)
     now = utcnow()
-    reset_token = db.scalar(select(PasswordResetToken).where(
+    # Claim the token with one atomic delete. Concurrent submissions cannot both
+    # observe and consume the same valid reset link.
+    user_id = db.scalar(delete(PasswordResetToken).where(
         PasswordResetToken.token_hash == token_hash,
         PasswordResetToken.expires_at > now,
-    ))
-    if reset_token is None:
+    ).returning(PasswordResetToken.user_id))
+    if user_id is None:
         raise HTTPException(status_code=400, detail="This reset link is invalid or has expired. Request a new one.")
-    user = db.get(User, reset_token.user_id)
+    user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise HTTPException(status_code=400, detail="This reset link is invalid or has expired. Request a new one.")
-    user.password_hash = hash_password(body.password)
+    user.password_hash = _with_password_hash_slot(hash_password, body.password)
     db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
     db.commit()

@@ -25,4 +25,15 @@
   back.addEventListener("click", () => { active = Math.max(active - 1, 0); render(); });
   reset.addEventListener("click", () => { active = 0; render(); });
   render();
+
+  const demoForm = document.getElementById("public-demo-form");
+  demoForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!demoForm.reportValidity()) return;
+    const reference = `DEMO-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const department = document.getElementById("public-demo-department").value;
+    const category = document.getElementById("public-demo-category").value;
+    const title = document.getElementById("public-demo-title").value.trim();
+    document.getElementById("public-demo-result").textContent = `${reference} · ${title} · ${department} context · ${category} category. Sample only; no ticket was saved.`;
+  });
 })();
