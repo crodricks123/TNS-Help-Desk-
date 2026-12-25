@@ -2,7 +2,8 @@
 setlocal
 set AUTH_MODE=password
 set SEED_DEMO=0
-set SEED_LOCAL_TEST_ACCOUNTS=1
+if not defined DATABASE_URL set DATABASE_URL=sqlite:///./issuedesk-fresh.db
+if not defined SEED_LOCAL_TEST_ACCOUNTS set SEED_LOCAL_TEST_ACCOUNTS=0
 set RUN_BACKGROUND_WORKERS=0
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (

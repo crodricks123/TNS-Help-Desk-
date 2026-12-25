@@ -31,9 +31,8 @@
     event.preventDefault();
     if (!demoForm.reportValidity()) return;
     const reference = `DEMO-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-    const department = document.getElementById("public-demo-department").value;
     const category = document.getElementById("public-demo-category").value;
     const title = document.getElementById("public-demo-title").value.trim();
-    document.getElementById("public-demo-result").textContent = `${reference} · ${title} · ${department} context · ${category} category. Sample only; no ticket was saved.`;
+    document.getElementById("public-demo-result").textContent = `${reference} · ${title} · ${category} category. Sample only; no ticket was saved.`;
   });
 })();

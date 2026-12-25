@@ -6,7 +6,7 @@
 
 ## What this project delivers
 
-TNS Help Desk is a single employee-support workspace for incidents and service requests across Admin, Finance, Procurement, HR and Facilities. Every ticket is routed to an available handler in its affected department. System Admins stay informed; Department Heads oversee their own department, and Directors track the whole organization.
+TNS Help Desk is a single employee-support workspace for incidents and service requests across Admin, Finance, Procurement, HR and Facilities. Every ticket is routed to an available handler in its affected department. System Admins stay informed; Managers oversee their own department, and Directors track the whole organization.
 
 The project includes:
 
@@ -15,8 +15,8 @@ The project includes:
 - Department/category handler routing, availability, capacity and skills, CAPR active/observe modes, priority-first queues, explainable assignment and a System Admin unassigned-ticket path.
 - The New, In Progress, Waiting, Resolved and Closed ticket lifecycle; ticket conversations, support-only notes, attachments and activity history.
 - Queue filters for category, priority, assignee, ownership and deadline; single and bulk reassignment with reason, audit/history and owner notices.
-- Weekly, monthly and custom operational reports, filters, per-report CSV, multi-sheet XLSX and print output. Integration status/export is restricted to System Admin.
-- PostgreSQL as the production record, optional Google Sheets reporting, and asynchronous notification and integration workers.
+- Weekly, monthly and custom operational reports, filters, downloadable CSV/PDF output, and a previous-week resolution summary by Ticket Admin.
+- PostgreSQL as the production record and asynchronous email/chat notification workers.
 - Public product, help, login, access-request, password-recovery, privacy and terms pages. Help articles and legal copy are visibly marked as drafts where owner review is outstanding.
 
 ## Scope and decisions
@@ -27,9 +27,9 @@ The BRD is version 1.6 and marked **draft for stakeholder review**. Its Should a
 |---|---|---|
 | Must requirements (FR-01–16) | The project implements the main account, ticket, routing, access-control, reporting and integration workflows described in the BRD. Verify against the acceptance checklist below in the client environment. | Confirm role definitions, candidate/skill data and operational configuration. |
 | CAPR observe mode (FR-17) | Available as an administrator setting; active/observe choice is shared in the database. | Review observe results and approve scoring/weights before relying on active assignment. |
-| Optional integrations (FR-18) | Email, Google Chat and Sheets are configuration-dependent; Sheets is a reporting copy. | Supply approved credentials and endpoints through the deployment secret store; nominate owners for failure review. |
+| Optional integrations (FR-18) | Email and Google Chat are configuration-dependent. | Supply approved credentials and endpoints through the deployment secret store; nominate owners for failure review. |
 | Saved views and canned replies (FR-19–20) | Not represented as approved first-release scope. | Sponsor to approve, defer or reject each feature. |
-| Guarded status transitions (FR-21) | The API supports the defined statuses, but BRD transition guards and the required resolution note are not yet implemented as a configurable policy. | Approve transition and resolution-note rules, then schedule implementation and acceptance. |
+| Resolution and closure gates (FR-21) | The API requires a resolution note; resolving immediately records both Resolved and Closed. Requesters may resolve their own tickets, and the assigned Ticket Admin, same-department Manager, Director, or System Admin can resolve tickets they handle. Unrelated users cannot resolve another user's ticket. Every role can manage lifecycle status for visible tickets. Reopening is allowed only within three days of resolution/closure; attachment access remains limited to workflow participants. | Confirm the reopen policy and automatic closure grace period; accept the implemented role and status gates in staging. |
 | Event/time rules and SLA calendar (FR-22–23) | Current workflow reminders and provisional SLA cues do not constitute the BRD's configurable rule engine or business calendar. | Service owner to define calendar, pauses, thresholds and escalation policy; sponsor to approve rule-engine scope. |
 | Help article management (FR-24) | Public help search is present; article owner/review workflow and feedback are not yet implemented. Content remains draft. | Service owner to review articles and approve editorial ownership and review cadence. |
 | Request catalog and CSV/config migration (FR-25–27) | Not represented as approved first-release scope. | Sponsor to approve, defer or reject each feature. |
@@ -50,7 +50,7 @@ The following decisions are still open in BRD section 7.2. Until the service own
 - Production response and resolution targets.
 - Expected ticket volume and concurrent-user estimates for capacity planning.
 
-Before production, also confirm the recommended technology stack in BRD section 5.8, name the service and operations owners, review privacy/terms copy and access policies, configure department heads, department handlers and department/category routes, and exercise the approved acceptance criteria in the target environment. Configure PostgreSQL, TLS/host settings, SMTP, optional integrations, secret storage, monitoring and backups for the selected hosting environment. Keep background workers on the dedicated worker process as documented in the project README.
+Before production, also confirm the recommended technology stack in BRD section 5.8, name the service and operations owners, review privacy/terms copy and access policies, configure Managers, Ticket Admins and department/category routes, and exercise the approved acceptance criteria in the target environment. Configure PostgreSQL, TLS/host settings, SMTP, optional integrations, secret storage, monitoring and backups for the selected hosting environment. Keep background workers on the dedicated worker process as documented in the project README.
 
 ## Client acceptance walkthrough
 
@@ -59,10 +59,11 @@ Run these checks with client-approved test accounts and representative categorie
 1. Request access, approve it as System Admin, set the role and employee department, and confirm sign-in and password recovery behavior.
 2. Confirm an employee without an active department cannot submit a ticket; submit both an incident and a service request with valid data.
 3. Configure department/category routes and handler availability/capacity. Confirm tickets never route outside their affected department; an unavailable department leaves a visible exception and notifies System Admins.
-4. Sign in as Employee, Department Head, Department Handler, Director and System Admin. Confirm each role's ticket visibility and actions match BRD sections 5.1 and 5.3.
-5. Work a ticket through the supported lifecycle; confirm public comments, internal notes, attachments, assignment changes and history are recorded with correct access controls.
-6. Reassign as Department Head within their department, then as Director or System Admin with a reason; confirm the role cannot change ticket status or edit the conversation and the reason appears in history.
-7. Review queue filters and single/bulk reassignment. Compare weekly, monthly and custom reports with the same filtered ticket cohort; export report CSVs and XLSX, verify formula-like content stays text, and confirm only System Admin can see integration status/export.
+4. Sign in as Employee, Manager, Ticket Admin, Director and System Admin. Confirm every role can view organization tickets, while requester details and internal notes follow their privacy rules.
+5. Work a ticket through the supported lifecycle; verify every role can start and reopen visible tickets, resolution immediately marks the ticket both Resolved and Closed, and reopening is rejected at or after three days from resolution/closure. Verify requesters self-resolve their own tickets and workflow handlers resolve only tickets they handle, all with resolution notes. Check that attachments and attachment history are hidden from unrelated users and download returns 404.
+6. Open each role's dashboard and confirm its counts are scoped to the requester, assigned Ticket Admin, Manager's department, or organization according to that profile.
+6. Reassign as Manager within their department, then as Director or System Admin to a Ticket Admin in the affected department with a reason; confirm oversight roles cannot change Ticket Admin work or edit the conversation and the reason appears in history.
+7. Review queue filters and single/bulk reassignment. Compare weekly, monthly and custom reports with the same filtered ticket cohort; download CSV/PDF reports and review the Monday weekly wrap-up counts by Ticket Admin.
 8. Disable or misconfigure an optional integration in staging; confirm ticket handling continues and the failure is visible to an administrator.
 9. Verify help, privacy and terms pages show draft labels until their owners approve the content.
 
@@ -84,7 +85,7 @@ Do not mark the Should/Could acceptance criteria (AC-12–15) accepted until the
 | Sponsor / service owner |  |  |  |
 | Department leaders |  |  |  |
 | System Admin lead |  |  |  |
-| Department Handler lead |  |  |  |
+| Ticket Admin lead |  |  |  |
 | IT and security lead |  |  |  |
 | Development lead |  |  |  |
 | QA lead |  |  |  |

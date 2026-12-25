@@ -1,8 +1,8 @@
 """Run the local help desk against PostgreSQL without saving credentials."""
 
-from getpass import getpass
 import os
 import sys
+from getpass import getpass
 from urllib.parse import quote
 
 DATABASE_NAME = "issuedesk"

@@ -2,7 +2,7 @@
 import base64
 
 from app.db import SessionLocal
-from app.models import Department, Issue, IssueComment, NotificationJob, User
+from app.models import Department, NotificationJob, User
 
 from .conftest import ADMIN, as_user
 
@@ -36,7 +36,7 @@ def test_employee_department_is_profile_bound_and_snapshot_is_returned(client):
     }, headers=EMPLOYEE)
     assert rejected.status_code == 403
     ticket = create_ticket(client)
-    assert ticket["department"] == "Finance"
+    assert ticket["department"] is None
     assert ticket["department_id"] == finance_id
     assert ticket["employee_id"]
     assert ticket["designation"]
@@ -44,6 +44,56 @@ def test_employee_department_is_profile_bound_and_snapshot_is_returned(client):
     assert "routing_reason" not in ticket
     assert ticket["response_sla_status"] in {"Within SLA", "At Risk", "Breached"}
     assert ticket["resolution_sla_status"] in {"Within SLA", "At Risk", "Breached"}
+
+
+def test_employee_api_hides_department_names_but_preserves_internal_ids(client):
+    profile = client.get("/api/me", headers=EMPLOYEE).json()
+    assert profile["department"] is None
+    departments = client.get("/api/departments", headers=EMPLOYEE).json()
+    assert departments
+    assert all(not item["name"] and not item["department"] and not item["programme"] for item in departments)
+    ticket = create_ticket(client)
+    assert ticket["department"] is None
+    assert ticket["department_id"] == profile["department_id"]
+    assert client.get(f"/api/issues/{ticket['id']}", headers=EMPLOYEE).json()["department"] is None
+
+
+def test_employee_id_profile_updates_must_remain_unique(client):
+    with SessionLocal() as db:
+        manager = db.query(User).filter_by(email="manager@example.org").one()
+        duplicate_id = manager.employee_id
+    response = client.patch("/api/me/profile", json={
+        "name": "Organization Employee",
+        "employee_id": duplicate_id,
+        "designation": "Finance staff",
+    }, headers=EMPLOYEE)
+    assert response.status_code == 409
+
+
+def test_access_request_needs_no_department_and_admin_assigns_one(client):
+    requested = client.post("/api/access-requests", json={
+        "name": "New Employee",
+        "email": "new-employee@example.org",
+        "employee_id": "NEW-EMPLOYEE-001",
+        "designation": "Analyst",
+        "requested_role": "employee",
+    })
+    assert requested.status_code == 202
+    pending = client.get("/api/access-requests", headers=ADMIN)
+    assert pending.status_code == 200
+    access_request = next(item for item in pending.json() if item["email"] == "new-employee@example.org")
+    assert access_request["requested_department"] == ""
+
+    with SessionLocal() as db:
+        finance_id = db.query(Department).filter_by(name="Finance").one().id
+    approved = client.post(
+        f"/api/access-requests/{access_request['id']}/approve",
+        json={"department_id": finance_id},
+        headers=ADMIN,
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["user"]["employee_id"] == "NEW-EMPLOYEE-001"
+    assert approved.json()["user"]["department_id"] == finance_id
 
 
 def test_ticket_types_validation_and_employee_queue_scope(client):
@@ -98,10 +148,68 @@ def test_attachment_allowlist_and_download_headers(client):
     assert downloaded.headers["x-content-type-options"] == "nosniff"
 
 
+def test_ticket_attachments_are_visible_only_to_pipeline_participants(client):
+    ticket = create_ticket(client)
+    path = f"/api/issues/{ticket['id']}"
+    added = client.post(
+        path + "/attachments",
+        json={"filename": "private-diagnostic.txt", "content_base64": base64.b64encode(b"details").decode()},
+        headers=EMPLOYEE,
+    )
+    assert added.status_code == 201, added.text
+    attachment_id = added.json()["id"]
+
+    with SessionLocal() as db:
+        finance = db.query(Department).filter_by(name="Finance").one()
+        another_department = db.query(Department).filter(Department.id != finance.id).first()
+        assert another_department is not None
+        db.add_all([
+            User(email="unrelated-employee@example.org", name="Unrelated Employee", role="employee", department_id=finance.id),
+            User(email="unassigned-ticket-admin@example.org", name="Unassigned Ticket Admin", role="manager", department_id=finance.id),
+            User(email="finance-oversight@example.org", name="Finance Manager", role="supervisor", department_id=finance.id),
+            User(email="other-oversight@example.org", name="Other Manager", role="supervisor", department_id=another_department.id),
+            User(email="director@example.org", name="Director", role="director", department_id=another_department.id),
+        ])
+        db.commit()
+
+    for email in (
+        "employee@example.org",
+        "manager@example.org",
+        "finance-oversight@example.org",
+        "director@example.org",
+        "admin@example.org",
+    ):
+        downloaded = client.get(
+            f"{path}/attachments/{attachment_id}",
+            headers={"X-Dev-User": email},
+        )
+        assert downloaded.status_code == 200, email
+        assert downloaded.content == b"details"
+        details = client.get(path, headers={"X-Dev-User": email}).json()
+        assert details["can_access_attachments"] is True
+        assert details["attachments"][0]["id"] == attachment_id
+
+    for email in (
+        "unrelated-employee@example.org",
+        "unassigned-ticket-admin@example.org",
+        "other-oversight@example.org",
+    ):
+        headers = {"X-Dev-User": email}
+        assert client.get(path, headers=headers).status_code == 200
+        assert client.get(path, headers=headers).json()["can_access_attachments"] is False
+        assert client.get(f"{path}/attachments/{attachment_id}", headers=headers).status_code == 404
+        details = client.get(path, headers=headers).json()
+        assert details["attachments"] == []
+        assert "private-diagnostic.txt" not in str(details["history"])
+        assert details["can_manage_lifecycle"] is True
+
+
 def test_unassigned_ticket_has_admin_queue_explanation_and_employee_safe_history(client):
     with SessionLocal() as db:
         agent = db.query(User).filter_by(email="manager@example.org").one()
         agent.manager_available = False
+        for system_admin in db.query(User).filter_by(role="admin").all():
+            system_admin.manager_available = False
         db.commit()
     ticket = create_ticket(client)
     assert ticket["assigned_manager_id"] is None

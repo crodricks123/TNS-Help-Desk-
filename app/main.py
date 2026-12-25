@@ -1,27 +1,45 @@
 import asyncio
-import secrets
 import hmac
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 # pyright: reportMissingImports=false
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+import sqlalchemy.dialects.sqlite
 
-from . import models  # noqa: F401  (registers the tables)
+from . import models
 from .api import router
 from .config import settings
 from .db import Base, SessionLocal, engine, migrate_schema
 from .seed import seed
-from .sheets_sync import enqueue_existing_tickets, run_sync_worker, sheets_configured
 from .workflow import run_notification_worker, run_workflow_worker
 
 logging.basicConfig(level=logging.INFO)
 
 STATIC_DIR = Path(__file__).parent / "static"
+SEQUENTIAL_ROUTING_MIGRATION = "routing_mode_sequential_default_v1"
+
+
+def _migrate_default_routing_mode(db):
+    insert = sqlalchemy.dialects.sqlite.insert if db.bind.dialect.name == "sqlite" else postgresql_insert
+    migration = db.execute(
+        insert(models.RuntimeSetting)
+        .values(key=SEQUENTIAL_ROUTING_MIGRATION, value="applied")
+        .on_conflict_do_nothing(index_elements=["key"])
+    )
+    if migration.rowcount:
+        mode = db.get(models.RuntimeSetting, "capr_mode")
+        if mode is None:
+            db.add(models.RuntimeSetting(key="capr_mode", value="sequential"))
+        else:
+            mode.value = "sequential"
+    db.commit()
 
 
 @asynccontextmanager
@@ -30,12 +48,8 @@ async def lifespan(app: FastAPI):
     migrate_schema()
     with SessionLocal() as db:
         seed(db)
-    if settings.run_background_workers and sheets_configured():
-        with SessionLocal() as db:
-            enqueue_existing_tickets(db)
+        _migrate_default_routing_mode(db)
     workers = []
-    if settings.run_background_workers and sheets_configured():
-        workers.append(asyncio.create_task(run_sync_worker(), name="google-sheets-sync"))
     if settings.run_background_workers:
         workers.append(asyncio.create_task(run_workflow_worker(), name="ticket-workflow"))
         workers.append(asyncio.create_task(run_notification_worker(), name="notification-outbox"))
@@ -111,6 +125,8 @@ async def security_headers(request: Request, call_next):
         "/forgot-password.html", "/reset-password.html", "/login.html",
     }:
         response.headers["Cache-Control"] = "no-store"
+    elif settings.app_env not in {"production", "prod", "staging"}:
+        response.headers["Cache-Control"] = "no-store"
     if request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
@@ -129,8 +145,8 @@ def role_workspace():
 
 @app.get("/", include_in_schema=False)
 def product_home():
-    """Public product overview and entry point to self-service help."""
-    return FileResponse(STATIC_DIR / "product.html")
+    """Send the help-desk entry point to sign-in."""
+    return RedirectResponse("/login.html", status_code=303)
 
 
 # The browser app is plain HTML, CSS and JavaScript served by the same service,

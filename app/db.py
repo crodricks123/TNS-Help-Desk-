@@ -3,7 +3,7 @@ from uuid import uuid4
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from .config import ORGANIZATION_DEPARTMENTS, LEGACY_PROGRAMMES, settings
+from .config import LEGACY_PROGRAMMES, ORGANIZATION_DEPARTMENTS, settings
 
 _is_sqlite = settings.database_url.startswith("sqlite")
 _connect_args = {"check_same_thread": False} if _is_sqlite else {}

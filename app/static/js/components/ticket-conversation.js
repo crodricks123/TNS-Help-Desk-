@@ -7,9 +7,9 @@ window.TicketConversation = Object.freeze({
     const items = commentsByIssue[id];
     if (!items) return `<p class="hint">Loading comments…</p>`;
     if (!items.length) return `<p class="hint">No comments yet. Start the conversation.</p>`;
-    const roleNames = { admin: "Admin", employee: "Employee", manager: "Ticket Admin", supervisor: "Manager", director: "Director" };
+    const roleNames = { admin: "System Admin", employee: "Standard access", manager: "Ticket Admin", supervisor: "Manager", director: "Director" };
     return `<ol class="comment-list">${items.map((item) => `<li class="comment-item">
-      <div class="comment-meta"><strong>${esc(item.author)}</strong><span>${esc(roleNames[item.role] || item.role)}${item.is_internal ? " · Internal note" : ""}</span><time datetime="${esc(item.created_at)}">${ago(item.created_at)}</time></div>
+      <div class="comment-meta"><strong>${esc(item.author)}</strong><span>Employee · ${esc(roleNames[item.role] || item.role)}${item.is_internal ? " · Internal note" : ""}</span><time datetime="${esc(item.created_at)}">${ago(item.created_at)}</time></div>
       <p>${esc(item.body)}</p>
     </li>`).join("")}</ol>`;
   },

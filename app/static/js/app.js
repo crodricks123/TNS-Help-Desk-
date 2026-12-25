@@ -3,11 +3,19 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
   String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const categoryLabel = (category) =>
+  window.IssueDeskState.me?.role === "employee" && category === "Facilities"
+    ? "Building services"
+    : category;
 const store = window.IssueDeskStorage;
 const { api } = window.IssueDeskApi;
 const priorityPreview = window.PriorityPreview.create(api);
 const selectedTicketIds = new Set();
+const selectedTicketDepartments = new Map();
+const ticketDetailsOpen = new Set();
+const ticketDetailsLoading = new Set();
 let reassignIssueIds = [];
+let weeklyWrapupTimer = null;
 
 function applyTheme(theme) {
   const selected = ["light", "dark"].includes(theme) ? theme : "light";
@@ -26,10 +34,21 @@ $("theme-mode-button").addEventListener("click", () => {
 
 const STATUS = { new: "New", in_progress: "In Progress", waiting: "Waiting for Requester", resolved: "Resolved", closed: "Closed" };
 const PRI = { low: "Low", normal: "Normal", high: "High", critical: "Critical" };
+const ROLE_QUEUE_DESCRIPTION = {
+  employee: "Raise and view tickets, self-resolve tickets you raised with a note, and manage visible ticket lifecycles. Attachments are available for your own tickets.",
+  manager: "Employee access plus Ticket Admin tools: resolve assigned tickets with a note, work on assigned tickets and attachments, and track your own tickets.",
+  supervisor: "Employee access plus Manager oversight: resolve and manage tickets in your department, and reassign there with a reason. Attachments remain limited to workflow participants.",
+  director: "Employee access plus Director oversight: resolve and manage organization tickets, and reassign with a reason. Attachments remain limited to workflow participants.",
+  admin: "Employee access plus System Admin tools: manage users and routing, resolve and work tickets organization-wide, and manage ticket lifecycles. Attachments remain limited to workflow participants.",
+};
 
 const PAGE_SIZE = 50;
 
 /* ---------- plumbing ---------- */
+
+function hasPermission(permission) {
+  return Boolean(me && Array.isArray(me.permissions) && me.permissions.includes(permission));
+}
 
 function toast(msg) {
   const t = document.createElement("div");
@@ -45,8 +64,8 @@ function showTicketStage(stage, issue) {
     raised: ["TICKET SUBMITTED", "Your ticket is in the queue", issue.assigned_manager
       ? `We’ve recorded your request and routed it to ${issue.assigned_manager}.`
       : "We’ve recorded your request and placed it in the System Admin assignment queue."],
-    accepted: ["TICKET ACCEPTED", "A Department Handler is on it", "Your ticket has been accepted and work is underway."],
-    solved: ["TICKET SOLVED", "Your issue is marked resolved", "The Department Handler has marked your ticket as resolved. You can reopen it from your ticket list if you still need help."],
+    accepted: ["TICKET ACCEPTED", "A Ticket Admin is on it", "Your ticket has been accepted and work is underway."],
+    solved: ["TICKET SOLVED", "Your issue is marked resolved", "The Ticket Admin has recorded a resolution. If you still need help, reply in the ticket conversation."],
   };
   const [kicker, title, copy] = messages[stage];
   $("ticket-stage-kicker").textContent = kicker;
@@ -110,6 +129,9 @@ async function start() {
 
   try {
     me = await api("/me");
+    me.access_role = me.access_role || me.role;
+    me.identity = me.identity || "employee";
+    me.role = me.access_role;
   } catch (e) {
     if (e.status === 401 || e.status === 403 || e.status === undefined) return showLogin();
     return fatal(e.message);
@@ -121,7 +143,7 @@ async function start() {
     return fatal(e.message);
   }
   if (
-    ["employee", "supervisor"].includes(me.role) &&
+    ["employee", "manager", "supervisor"].includes(me.role) &&
     !departments.some((department) => department.id === me.department_id)
   ) return showSetup();
   const rolePage = { employee: "/employee", admin: "/admin", manager: "/manager", supervisor: "/supervisor", director: "/director" }[me.role];
@@ -138,20 +160,28 @@ async function showLogin() {
 
 function renderWho() {
   $("who").hidden = false;
-  $("who-name").textContent = me.name + (me.role !== "manager" && me.department ? " · " + me.department : "");
+  const hideDepartment = me.role === "employee";
+  $("who-name").textContent = hideDepartment
+    ? `Employee ID ${me.employee_id || "Not set"}`
+    : me.name + (me.role !== "manager" && me.department ? " · " + me.department : "");
   $("who-avatar").textContent = me.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const role = $("who-role");
-  role.textContent = { admin: "System Admin", employee: "Employee", manager: "Department Handler", supervisor: "Department Head", director: "Director" }[me.role] || me.role;
-  role.classList.toggle("admin", me.role === "admin");
+  const accessRoleLabel = me.access_role === "employee"
+    ? "Employee (standard access)"
+    : me.access_role_label || { admin: "System Admin", manager: "Ticket Admin", supervisor: "Manager", director: "Director" }[me.access_role] || me.access_role;
+  role.textContent = `Employee · ${me.access_role === "employee" ? "Standard access" : accessRoleLabel}`;
+  role.classList.toggle("admin", hasPermission("system.manage"));
   $("profile-name").value = me.name || "";
   $("profile-employee-id").value = me.employee_id || "";
   $("profile-designation").value = me.designation || "";
-  const employeeRole = ["employee", "supervisor", "director"].includes(me.role);
+  const employeeRole = me.identity === "employee";
   $("profile-employee-id").required = employeeRole;
   $("profile-designation").required = employeeRole;
   $("profile-email").textContent = me.email || "";
-  $("profile-role").textContent = role.textContent;
+  $("profile-identity").textContent = "Employee";
+  $("profile-access-role").textContent = accessRoleLabel;
   $("profile-programme").textContent = me.role === "director" ? "Organization-wide" : (me.department || "Not assigned");
+  $("profile-department-wrap").hidden = hideDepartment;
   if (!$("who-out")) {
     const a = document.createElement("button");
     a.id = "who-out";
@@ -180,27 +210,27 @@ function startMain() {
   $("setup").hidden = true;
   $("login").hidden = true;
   $("main").hidden = false;
-  const admin = me.role === "admin";
-  const canRaise = true;
+  const admin = hasPermission("system.manage");
+  const canRaise = hasPermission("tickets.create");
   $("tab-overview").hidden = !admin;
-  $("tab-reports").hidden = !["admin", "supervisor", "director"].includes(me.role);
-  $("unassigned-filter").hidden = !(admin || ["supervisor", "director"].includes(me.role));
+  $("tab-reports").hidden = !hasPermission("reports.view");
+  $("dashboard-raise").hidden = !canRaise;
+  $("unassigned-filter").hidden = !hasPermission("tickets.view_unassigned");
   $("tab-people").hidden = !admin;
   $("tab-raise").hidden = !canRaise;
   document.querySelector(".sidebar-callout").hidden = !canRaise;
-  $("issues-description").textContent = {
-    admin: "System administration and organization-wide ticket oversight.",
-    manager: "Handle tickets assigned to you and tickets you raised.",
-    supervisor: "Review your department tickets and reassign work to another available handler in your department.",
-    director: "Track organization-wide tickets and reassign work to available department handlers.",
-    employee: "Follow progress on the tickets you raised.",
-  }[me.role];
-  if (me.role !== "admin") $("q-status").value = "all";
+  $("issues-description").textContent = ROLE_QUEUE_DESCRIPTION[me.role];
+  if (!admin) $("q-status").value = "all";
   fillSelects();
   readQueueFiltersFromUrl();
-  setTab(admin ? "overview" : me.role === "employee" ? "raise" : "issues");
+  setTab("dashboard");
   if (admin) loadUsers();
-  else if (["supervisor", "director"].includes(me.role)) loadTicketAdmins();
+  else if (hasPermission("tickets.view_ticket_admins")) loadTicketAdmins();
+  if (hasPermission("reports.view")) {
+    loadWeeklyWrapup();
+    if (weeklyWrapupTimer) clearInterval(weeklyWrapupTimer);
+    weeklyWrapupTimer = setInterval(() => { if (!document.hidden) loadWeeklyWrapup(); }, 60 * 60 * 1000);
+  }
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(() => {
     if (!document.hidden && !autoRefreshPaused) refresh();
@@ -208,17 +238,15 @@ function startMain() {
 }
 
 function fillSelects() {
-  const admin = me.role === "admin";
-  $("unassigned-filter").hidden = !(admin || ["supervisor", "director"].includes(me.role));
+  const admin = hasPermission("system.manage");
+  $("unassigned-filter").hidden = !hasPermission("tickets.view_unassigned");
   const requesterRecord = $("requester-record");
-  const employeeRoles = ["employee", "supervisor", "director"];
-  const isEmployeeAccount = employeeRoles.includes(me.role);
+  const isEmployeeAccount = me.identity === "employee";
+  $("receipt-routing-line").hidden = me.role === "employee";
   requesterRecord.hidden = !isEmployeeAccount;
   if (isEmployeeAccount) {
     $("requester-employee-id").textContent = me.employee_id || "Not set";
-    $("requester-name").textContent = me.name || "Not set";
     $("requester-designation").textContent = me.designation || "Not set";
-    $("requester-department").textContent = me.department || "Not assigned";
     $("requester-email").textContent = me.email || "Not set";
     const profileReady = Boolean(me.employee_id && me.designation);
     $("requester-profile-hint").textContent = profileReady
@@ -230,6 +258,7 @@ function fillSelects() {
     `<option value="${d.id}" ${d.id === me.department_id ? "selected" : ""}>${esc(d.name)}</option>`
   ).join("");
   const profileDepartment = departments.find((department) => department.id === me.department_id);
+  $("f-dept-wrap").hidden = me.role === "employee";
   $("f-dept-readonly").hidden = !profileDepartment;
   $("f-dept").hidden = Boolean(profileDepartment);
   if (profileDepartment) $("f-dept-readonly").textContent = profileDepartment.name;
@@ -239,14 +268,12 @@ function fillSelects() {
     : "Choose the department for this request. Employee tickets always use the department on the approved profile.";
   $("q-department").innerHTML = `<option value="">All departments</option>` + departments
     .map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
+  $("q-department-wrap").hidden = me.role === "employee";
   $("q-category").innerHTML = `<option value="">All categories</option>` + options.categories
-    .map((category) => `<option value="${esc(category)}">${esc(category)}</option>`).join("");
+    .map((category) => `<option value="${esc(category)}">${esc(categoryLabel(category))}</option>`).join("");
   $("report-department").innerHTML = `<option value="">All departments</option>` + departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
   $("report-category").innerHTML = `<option value="">All categories</option>` + options.categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-  $("f-cat").innerHTML = options.categories.map((c) => `<option>${esc(c)}</option>`).join("");
-  $("department-list").innerHTML = departments.map((department) =>
-    `<span class="program-chip">${esc(department.name)}</span>`
-  ).join("");
+  $("f-cat").innerHTML = options.categories.map((c) => `<option value="${esc(c)}">${esc(categoryLabel(c))}</option>`).join("");
   $("route-category").innerHTML = `<option value="*">Default — all categories</option>` +
     options.categories.map((category) => `<option value="${esc(category)}">${esc(category)}</option>`).join("");
   $("route-department").innerHTML = departments.map((department) =>
@@ -257,9 +284,9 @@ function fillSelects() {
 /* ---------- tabs ---------- */
 
 const helpArticles = [
-  { title: "Sign-in and password help", tags: "login sign in password reset", body: "Sign in with your approved email and password. Use Forgot password on the login page to receive a one-time reset link by email. Access requests require administrator approval." },
+  { title: "Sign-in and password help", tags: "login sign in password reset employee id", body: "Sign in with your approved Employee ID or email and password. Use Forgot password on the login page to receive a one-time reset link by email. Access requests require administrator approval." },
   { title: "Raise a clear support ticket", tags: "create ticket incident request issue", body: "Choose the closest category, give the affected service or device, describe what you expected and what happened, and include when it started. Avoid passwords and sensitive personal data. Your employee details are attached from your profile." },
-  { title: "Track a ticket and its status", tags: "status new progress waiting resolved closed lifecycle", body: "New means received. In progress means support is working on it. Waiting means support needs information or an external action. Resolved means a fix or answer was provided; closed tickets remain in your history." },
+  { title: "Track a ticket and its status", tags: "status new progress waiting resolved closed lifecycle", body: "New means received. In progress means support is working on it. Waiting means support needs information or an external action. Resolving a ticket requires a note and marks it both Resolved and Closed. You can reopen it for up to three days after resolution." },
   { title: "Add information or an attachment", tags: "comment conversation file attachment pdf image", body: "Open the ticket conversation to add an update or attach a PDF, image, text, CSV, DOCX or XLSX file. Files are limited to 5 MB each and 10 per ticket. Never attach passwords or confidential files." },
   { title: "Request access to the help desk", tags: "access registration account approval", body: "Submit an access request from the login page. A system administrator reviews and approves accounts and assigns employee departments." },
   { title: "Escalate an urgent issue", tags: "urgent escalation critical priority deadline sla", body: "Describe the operational impact and how many people are affected. Support staff review priority and ownership. Deadline indicators are based on provisional calendar-hour targets and may change when service hours are approved." },
@@ -269,36 +296,32 @@ function renderHelpArticles() {
   const query = $("help-search").value.trim().toLocaleLowerCase();
   const matches = helpArticles.filter((article) => `${article.title} ${article.tags} ${article.body}`.toLocaleLowerCase().includes(query));
   $("help-articles").innerHTML = matches.length
-    ? matches.map((article) => `<article class="help-article"><h3>${esc(article.title)}</h3><p>${esc(article.body)}</p></article>`).join("") + (me.role === "employee" || me.role === "admin" ? `<button class="btn primary" type="button" data-tab="raise">Still need help? Raise a ticket</button>` : "")
-    : `<p class="hint">No matching article. Try a different search${me.role === "employee" || me.role === "admin" ? `, or <button class="text-link" type="button" data-tab="raise">raise a ticket</button>` : ""}.</p>`;
+    ? matches.map((article) => `<article class="help-article"><h3>${esc(article.title)}</h3><p>${esc(article.body)}</p></article>`).join("") + (hasPermission("tickets.create") ? `<button class="btn primary" type="button" data-tab="raise">Still need help? Raise a ticket</button>` : "")
+    : `<p class="hint">No matching article. Try a different search${hasPermission("tickets.create") ? `, or <button class="text-link" type="button" data-tab="raise">raise a ticket</button>` : ""}.</p>`;
 }
 
 function setTab(name) {
-  ["overview", "reports", "raise", "issues", "help", "people", "profile"].forEach((t) => {
+  ["dashboard", "overview", "reports", "raise", "issues", "help", "people", "profile"].forEach((t) => {
     $("view-" + t).hidden = t !== name;
     const button = $("tab-" + t);
     if (t === name) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
   const titles = {
+    dashboard: [`${me.access_role_label || "Role"} dashboard`, "A ticket summary tailored to your profile and responsibilities."],
     overview: ["Operations overview", "Ticket workload and service risk across the organization."],
     reports: ["Service reports", "Review ticket intake, resolution, workload and deadlines for a selected period."],
-    raise: ["Raise a support ticket", "Tickets route to an available handler in the affected department; System Admins are notified."],
-    issues: ["Ticket queue", {
-      admin: "Manage system access and oversee organization-wide ticket operations.",
-      manager: "Work tickets assigned to you and review tickets you raised.",
-      supervisor: "Review your department tickets and reassign work to another available handler in your department.",
-      director: "Track organization-wide tickets and reassign work to available department handlers.",
-      employee: "Follow each ticket you raised through resolution.",
-    }[me.role]],
+    raise: ["Raise a support ticket", "Tickets route to an eligible Ticket Admin in the affected department, then to an available System Admin if needed."],
+    issues: ["Ticket queue", ROLE_QUEUE_DESCRIPTION[me.role]],
     help: ["Help articles", "Search quick guidance and find the right next step."],
-    people: ["System administration", "Manage departments, access, Department Handler capacity and category routing."],
+    people: ["System administration", "Manage access, Ticket Admin capacity and category routing."],
     profile: ["My profile", "Update the employee details recorded with your tickets."],
   };
   $("page-title").textContent = titles[name][0];
   $("page-subtitle").textContent = titles[name][1];
   document.title = `${titles[name][0]} | TNS Help Desk`;
   if (name === "people") loadUsers();
+  if (name === "dashboard") loadRoleDashboard();
   if (name === "issues") refresh();
   if (name === "overview") loadOverview();
   if (name === "reports") loadReports();
@@ -314,6 +337,46 @@ $("sidebar-raise").addEventListener("click", () => {
 $("help-search").addEventListener("input", renderHelpArticles);
 $("help-articles").addEventListener("click", (event) => {
   if (event.target.closest('[data-tab="raise"]')) setTab("raise");
+});
+
+async function loadRoleDashboard() {
+  const metrics = $("dashboard-metrics");
+  metrics.innerHTML = `<div class="panel empty"><strong>Loading dashboard</strong><span>Updating your ticket summary.</span></div>`;
+  try {
+    const summary = await api("/dashboard");
+    $("dashboard-description").textContent = `Summary of ${summary.scope}. Open includes new, in-progress, and waiting tickets.`;
+    const cards = [
+      ["Tickets in scope", summary.total, summary.scope, "blue"],
+      ["Open", summary.open, "New, in progress, and waiting", "amber"],
+      ["Resolved", summary.resolved, "Tickets marked resolved, including closed", "violet"],
+      ["Closed", summary.closed, "Completed tickets", "green"],
+    ];
+    metrics.innerHTML = cards.map(([label, value, note, tone]) =>
+      `<article class="metric-card metric-${tone}"><span>${label}</span><strong>${value}</strong><small>${esc(note)}</small></article>`
+    ).join("");
+
+    const statuses = Object.entries(STATUS);
+    const statusMax = Math.max(1, ...statuses.map(([key]) => summary.by_status[key] || 0));
+    $("dashboard-status").innerHTML = statuses.map(([key, label]) => {
+      const count = summary.by_status[key] || 0;
+      return `<div class="report-bar-row"><span>${esc(label)}</span><span class="report-bar-track"><span style="width:${count ? Math.max(2, count / statusMax * 100) : 0}%"></span></span><strong>${count}</strong></div>`;
+    }).join("");
+
+    const priorities = Object.entries(PRI);
+    const priorityMax = Math.max(1, ...priorities.map(([key]) => summary.by_priority[key] || 0));
+    $("dashboard-priority").innerHTML = priorities.map(([key, label]) => {
+      const count = summary.by_priority[key] || 0;
+      return `<div class="report-bar-row"><span>${esc(label)}</span><span class="report-bar-track"><span style="width:${count ? Math.max(2, count / priorityMax * 100) : 0}%"></span></span><strong>${count}</strong></div>`;
+    }).join("");
+  } catch (error) {
+    if (error.status === 401) { location.reload(); return; }
+    metrics.innerHTML = `<div class="panel empty"><strong>Dashboard unavailable</strong><span>${esc(error.message)}</span><button class="btn" type="button" id="dashboard-retry">Try again</button></div>`;
+  }
+}
+
+$("dashboard-refresh").addEventListener("click", loadRoleDashboard);
+$("dashboard-metrics").addEventListener("click", (event) => {
+  if (event.target.closest("#dashboard-retry")) loadRoleDashboard();
 });
 $("pause-refresh").addEventListener("click", () => {
   autoRefreshPaused = !autoRefreshPaused;
@@ -346,17 +409,14 @@ async function loadOverview() {
   metrics.innerHTML = `<div class="panel empty"><strong>Loading overview</strong><span>Updating service metrics.</span></div>`;
   try {
     const summary = await api("/summary");
-    const [integration, notifications] = await Promise.all([
-      api("/integrations/sheets/status").catch((error) => ({ error })),
-      api("/integrations/notifications/status").catch((error) => ({ error })),
-    ]);
+    const notifications = await api("/integrations/notifications/status").catch((error) => ({ error }));
     const statuses = summary.by_status || {};
     const open = (statuses.new || 0) + (statuses.in_progress || 0) + (statuses.waiting || 0);
     const cards = [
       ["Open tickets", open, "Active across the organization", "blue"],
       ["Critical", summary.critical_open || 0, "Open critical tickets", "red"],
       ["SLA at risk", summary.sla_at_risk || 0, "Approaching a response or resolution target", "amber"],
-      ["Needs an owner", summary.unassigned_open || 0, "Tickets without an available Department Handler", "violet"],
+      ["Needs an owner", summary.unassigned_open || 0, "Tickets without an available Ticket Admin", "violet"],
     ];
     metrics.innerHTML = cards.map(([label, value, note, tone]) => `<article class="metric-card metric-${tone}"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`).join("");
     const slaCategories = Object.entries(summary.sla_by_category || {});
@@ -367,7 +427,7 @@ async function loadOverview() {
     const managerMax = Math.max(1, ...managers.map((row) => row.open));
     $("manager-workload").innerHTML = managers.length
       ? managers.map((row) => `<div class="workload-row"><div><strong>${esc(row.manager)}</strong><span>${row.open} open</span></div><div class="workload-track"><span style="width:${Math.round(row.open / managerMax * 100)}%"></span></div></div>`).join("")
-      : `<p class="hint">No Department Handler workload to show.</p>`;
+      : `<p class="hint">No assigned-owner workload to show.</p>`;
     const departmentRows = Object.entries(summary.by_department || {}).sort((a, b) => b[1] - a[1]);
     $("department-report").innerHTML = departmentRows.length
       ? departmentRows.map(([name, count]) => `<div class="report-bar-row"><span>${esc(name)}</span><span class="report-bar-track"><span style="width:${summary.total ? Math.max(2, count / summary.total * 100) : 0}%"></span></span><strong>${count}</strong></div>`).join("")
@@ -377,20 +437,9 @@ async function loadOverview() {
     $("priority-report").innerHTML = priorityRows.length
       ? priorityRows.map(([name, count]) => `<div class="report-bar-row"><span>${esc(PRI[name] || name)}</span><span class="report-bar-track"><span style="width:${summary.total ? Math.max(2, count / summary.total * 100) : 0}%"></span></span><strong>${count}</strong></div>`).join("")
       : `<p class="hint">No ticket records to report by priority.</p>`;
-    $("overview-risk").innerHTML = `<button class="risk-row" type="button" data-open-filter="unassigned"><span class="risk-dot risk-red"></span><span><strong>${summary.unassigned_open || 0} without an owner</strong><small>Assign an available Department Handler to resolve these tickets.</small></span><span aria-hidden="true">›</span></button>
+    $("overview-risk").innerHTML = `<button class="risk-row" type="button" data-open-filter="unassigned"><span class="risk-dot risk-red"></span><span><strong>${summary.unassigned_open || 0} without an owner</strong><small>Assign an available Ticket Admin to resolve these tickets.</small></span><span aria-hidden="true">›</span></button>
       <div class="risk-row risk-row-static"><span class="risk-dot risk-amber"></span><span><strong>${summary.sla_at_risk || 0} approaching SLA</strong><small>${summary.sla_breached || 0} currently breached under provisional targets.</small></span><span class="field-hint">Provisional targets</span></div>
       <div class="overview-footnote">SLA indicators use the current provisional hour targets. Service hours and pause rules still need owner approval.</div>`;
-    if (integration.error) {
-      $("integration-status").textContent = `Unable to load status: ${integration.error.message}`;
-      $("integration-retry").hidden = true;
-    } else if (!integration.enabled) {
-      $("integration-status").textContent = "Google Sheets reporting is optional and is not configured.";
-      $("integration-retry").hidden = true;
-    } else {
-      const counts = integration.counts || {};
-      $("integration-status").innerHTML = `<strong class="integration-good">Sheets sync enabled</strong><span>${counts.pending || 0} pending · ${counts.processing || 0} processing · ${counts.needs_attention || 0} need attention</span>`;
-      $("integration-retry").hidden = !(counts.needs_attention > 0);
-    }
     if (notifications.error) {
       $("notification-status").textContent = `Unable to load status: ${notifications.error.message}`;
       $("notification-retry").hidden = true;
@@ -415,19 +464,45 @@ $("overview-risk").addEventListener("click", (event) => {
   $("q-status").value = action.dataset.openFilter;
   setTab("issues");
 });
-$("integration-retry").addEventListener("click", async () => {
-  const button = $("integration-retry");
-  button.disabled = true;
+function renderWeeklySummary(report) {
+  reportTable("weekly-resolved-table", ["Assigned owner", "Tickets resolved", "Average resolution hours", "On time", "Missed"],
+    report.resolved_by_ticket_admin.map((row) => [row.ticket_admin, row.resolved, row.average_resolution_hours ?? "—", row.on_time, row.missed]));
+  $("weekly-resolved-total").textContent = `${report.total_resolved} ticket${report.total_resolved === 1 ? " was" : "s were"} resolved from ${report.start_date} to ${report.end_date}.`;
+}
+
+async function loadWeeklyWrapup() {
   try {
-    const result = await api("/integrations/sheets/retry", { method: "POST" });
-    toast(`${result.requeued} reporting jobs queued for retry.`);
-    await loadOverview();
+    const report = await api("/reports?period=last_week");
+    if (hasPermission("system.manage")) renderWeeklySummary(report);
+    maybeShowWeeklyWrapup(report);
   } catch (error) {
-    toast(error.message);
-  } finally {
-    button.disabled = false;
+    console.warn("Weekly ticket wrap-up is unavailable", error);
   }
-});
+}
+
+function kolkataWeekday() {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Calcutta", weekday: "short" }).format(new Date());
+}
+
+function maybeShowWeeklyWrapup(report) {
+  if (!hasPermission("reports.view") || kolkataWeekday() !== "Mon") return;
+  const key = `weekly-wrapup-${me.role}-${report.start_date}`;
+  if (store.get(key)) return;
+  const resolved = report.resolved_by_ticket_admin || [];
+  $("weekly-wrapup-copy").textContent = report.total_resolved
+    ? `Great work, team! ${report.total_resolved} ticket${report.total_resolved === 1 ? " was" : "s were"} resolved last week. Here is the contribution by Ticket Admin.`
+    : "A new week is a fresh start. No tickets were marked resolved last week; the team is ready for the next requests.";
+  reportTable("weekly-wrapup-table", ["Ticket Admin", "Resolved"], resolved.map((row) => [row.ticket_admin, row.resolved]));
+  const dialog = $("weekly-wrapup-dialog");
+  if (typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
+  $("weekly-wrapup-close").onclick = () => { store.set(key, "shown"); dialog.close(); };
+  $("weekly-wrapup-reports").onclick = () => {
+    store.set(key, "shown"); dialog.close(); $("report-period").value = "last_week"; setTab("reports");
+  };
+}
+
+$("weekly-resolved-csv").addEventListener("click", () => { location.href = "/reports/export.csv?report=resolved&period=last_week"; });
+$("weekly-resolved-pdf").addEventListener("click", () => { location.href = "/reports/export.pdf?period=last_week"; });
 $("notification-retry").addEventListener("click", async () => {
   const button = $("notification-retry");
   button.disabled = true;
@@ -465,7 +540,7 @@ function saveQueueFiltersToUrl(params) {
 
 async function refresh() {
   try {
-    if (me.role === "manager") refreshAssignmentNotice();
+    if (hasPermission("tickets.assignment_notifications")) refreshAssignmentNotice();
     const params = new URLSearchParams({
       status: $("q-status").value,
       page: String(issuePage),
@@ -534,7 +609,8 @@ $("assignment-notice-open").addEventListener("click", async () => {
 
 async function openTicket(id) {
   issueViewMode = "cards";
-  open.add(id);
+  ticketDetailsOpen.add(id);
+  ticketDetailsLoading.add(id);
   setTab("issues");
   render();
   try {
@@ -542,9 +618,16 @@ async function openTicket(id) {
     history[id] = detail.history;
     commentsByIssue[id] = detail.comments;
     attachmentsByIssue[id] = detail.attachments || [];
-    commentsOpen.add(id);
+    const index = issues.findIndex((issue) => issue.id === id);
+    if (index >= 0) issues[index] = detail;
+    else issues.unshift(detail);
+  } catch (error) {
+    ticketDetailsOpen.delete(id);
+    toast(error.message);
+  } finally {
+    ticketDetailsLoading.delete(id);
     render();
-  } catch (error) { toast(error.message); }
+  }
 }
 
 function renderTicketTable() {
@@ -553,14 +636,16 @@ function renderTicketTable() {
     table.innerHTML = `<caption>No tickets match these filters. Adjust the date or status filters, or switch to card view.</caption>`;
     return;
   }
-  const canReassign = ["admin", "supervisor", "director"].includes(me.role);
+  const canReassign = hasPermission("tickets.reassign");
   $("bulk-reassign").hidden = !canReassign;
   $("selected-ticket-count").textContent = `${selectedTicketIds.size} selected`;
-  table.innerHTML = `<thead><tr>${canReassign ? "<th>Select</th>" : ""}<th>Ticket</th><th>Summary</th><th>Type</th><th>Status</th><th>Priority</th><th>Problem category</th><th>Department</th><th>Requester</th><th>Department Handler</th><th>Created</th><th></th></tr></thead><tbody>${issues.map((issue) => `<tr>
+  $("select-page-tickets").checked = issues.length > 0 && issues.every((issue) => selectedTicketIds.has(issue.id));
+  const canSeeDepartment = me.role !== "employee";
+  table.innerHTML = `<thead><tr>${canReassign ? "<th>Select</th>" : ""}<th>Ticket</th><th>Summary</th><th>Type</th><th>Status</th><th>Priority</th><th>Problem category</th>${canSeeDepartment ? "<th>Department</th>" : ""}<th>Employee ID</th><th>Assigned owner</th><th>Created</th><th></th></tr></thead><tbody>${issues.map((issue) => `<tr>
     ${canReassign ? `<td><input type="checkbox" aria-label="Select ticket ${esc(issue.ref)} for reassignment" data-select-ticket="${issue.id}" ${selectedTicketIds.has(issue.id) ? "checked" : ""}></td>` : ""}<td>${esc(issue.ref)}</td><td>${esc(issue.title)}</td><td>${issue.ticket_type === "service_request" ? "Service request" : "Incident"}</td><td>${esc(STATUS[issue.status])}</td>
-    <td>${esc(PRI[issue.priority])}</td><td>${esc(issue.category)}</td><td>${esc(issue.department)}</td>
-    <td>${esc(issue.employee_name || issue.raised_by)}</td><td>${esc(issue.assignee || issue.assigned_manager || "Unassigned")}</td>
-    <td>${new Date(issue.created_at).toLocaleDateString()}</td><td><button class="text-link" type="button" data-open-ticket="${issue.id}">Open</button></td>
+    <td>${esc(PRI[issue.priority])}</td><td>${esc(categoryLabel(issue.category))}</td>${canSeeDepartment ? `<td>${esc(issue.department)}</td>` : ""}
+    <td>${esc(issue.employee_id ? `Employee ID ${issue.employee_id}` : issue.raised_by || "Organization employee")}</td><td>${esc(issue.assignee || issue.assigned_manager || "Unassigned")}</td>
+    <td>${new Date(issue.created_at).toLocaleDateString()}</td><td><button class="text-link" type="button" data-open-ticket="${issue.id}">View ticket</button>${canReassign ? ` <button class="text-link" type="button" data-reassign="${issue.id}">Reassign</button>` : ""}</td>
   </tr>`).join("")}</tbody>`;
 }
 
@@ -607,9 +692,8 @@ async function fetchAllFilteredIssues() {
 const exportColumns = [
   ["Ticket", "ref"], ["Title", "title"], ["Description", "description"], ["Type", "ticket_type"],
   ["Status", "status"], ["Priority", "priority"], ["Category", "category"],
-  ["Department", "department"], ["Employee", "employee_name"],
-  ["Employee ID", "employee_id"], ["Designation", "designation"],
-  ["Employee email", "employee_email"], ["Department Handler", "assigned_manager"],
+  ["Department", "department"], ["Employee ID", "employee_id"], ["Designation", "designation"],
+  ["Employee email", "employee_email"], ["Assigned owner", "assigned_manager"],
   ["Assignee", "assignee"], ["Created at", "created_at"],
 ];
 
@@ -626,7 +710,9 @@ async function exportTickets(format) {
   try {
     const rows = await fetchAllFilteredIssues();
     if (!rows.length) { if (printWindow) printWindow.close(); toast("There are no tickets matching these filters to export."); return; }
-    const values = [exportColumns.map(([label]) => label), ...rows.map((row) => exportColumns.map(([, key]) => row[key]))];
+    const values = [exportColumns.map(([label]) => label), ...rows.map((row) => exportColumns.map(([, key]) =>
+      key === "category" ? categoryLabel(row[key]) : row[key]
+    ))];
     if (format === "csv") {
       const blob = new Blob(["\uFEFF" + values.map((line) => line.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
       const link = document.createElement("a");
@@ -657,11 +743,12 @@ function detectChanges(list) {
   if (!firstLoad) {
     list.forEach((i) => {
       const prev = seen.get(i.id);
-      if (["admin", "manager", "supervisor"].includes(me.role)) {
+      if (hasPermission("tickets.work_assigned") || hasPermission("tickets.work_any")) {
         if (prev === undefined && i.status === "new") toast(`New issue from ${i.department}: ${i.title}`);
-      } else if (prev !== undefined && prev !== i.status) {
-        if (me.role === "employee" && i.status === "in_progress") showTicketStage("accepted", i);
-        else if (me.role === "employee" && i.status === "resolved") showTicketStage("solved", i);
+      }
+      if (prev !== undefined && prev !== i.status) {
+        if (i.is_requester && i.status === "in_progress") showTicketStage("accepted", i);
+        else if (i.is_requester && i.is_resolved) showTicketStage("solved", i);
         else toast(`${i.ref} is now ${STATUS[i.status]}`);
       }
     });
@@ -673,57 +760,96 @@ function detectChanges(list) {
 /* ---------- issue log ---------- */
 
 function cardHTML(i) {
-  const canManage = me.role === "admin" || (me.role === "manager" && i.assigned_manager_id === me.id);
-  const canAssign = ["admin", "supervisor", "director"].includes(me.role);
-  const canComment = me.role === "admin" || canManage || i.raised_by_email === me.email;
-  const canSeeEmployeeRecord = ["employee", "manager", "supervisor", "director", "admin"].includes(me.role);
+  const canManage = hasPermission("tickets.work_any") ||
+    (hasPermission("tickets.work_assigned") && i.assigned_manager_id === me.id);
+  const canAssign = hasPermission("tickets.reassign");
+  const canManageLifecycle = i.can_manage_lifecycle === true;
+  const canStart = canManageLifecycle && hasPermission("tickets.start_visible") && i.status === "new";
+  const canClose = canManageLifecycle && hasPermission("tickets.close_resolved") && i.status === "resolved";
+  const canReopen = canManageLifecycle && hasPermission("tickets.reopen_visible") && i.can_reopen === true;
+  const canResolveTicket = !canManage && i.can_resolve === true &&
+    !["resolved", "closed"].includes(i.status);
+  const canComment = (hasPermission("tickets.comment_own") && i.is_requester) ||
+    (hasPermission("tickets.comment_assigned") && canManage);
+  const canAddInternalNote = hasPermission("tickets.internal_notes") && canManage;
+  const canDraftReply = hasPermission("tickets.ai_draft") && canManage;
+  const canSeeEmployeeRecord = me.role !== "employee" || i.is_requester;
+  const requesterIdentity = i.employee_id ? `Employee ID ${i.employee_id}` : i.raised_by || "Organization employee";
+  const ownerRole = i.assigned_manager_role_label || "Ticket Admin";
+  const statusLabel = i.status === "closed" && i.is_resolved ? "Closed · Resolved ✓" : STATUS[i.status];
+  const detailsAreOpen = ticketDetailsOpen.has(i.id);
   let h = `<article class="card ${i.status === "new" ? "is-new" : ""} ${!i.assigned_manager ? "is-exception" : ""}" data-id="${i.id}">
-    <div class="top">${canAssign ? `<label class="ticket-select"><input type="checkbox" aria-label="Select ticket ${esc(i.ref)} for reassignment" data-select-ticket="${i.id}" ${selectedTicketIds.has(i.id) ? "checked" : ""}><span>Select</span></label>` : ""}<span class="id">Ticket ${esc(i.ref)}</span><span class="pill s-${i.status}">${STATUS[i.status]}</span>
-    <span class="pill p-${i.priority}">${PRI[i.priority]}</span><span class="pill dept">${esc(i.department)}</span>
-    <span class="pill dept">${i.ticket_type === "service_request" ? "Service request" : "Incident"}</span><span class="pill dept">${esc(i.category)}</span>${!i.assigned_manager ? `<span class="pill routing-exception">Needs an owner</span>` : ""}</div>
+    <div class="top">${canAssign ? `<label class="ticket-select"><input type="checkbox" aria-label="Select ticket ${esc(i.ref)} for reassignment" data-select-ticket="${i.id}" ${selectedTicketIds.has(i.id) ? "checked" : ""}><span>Select</span></label>` : ""}<span class="id">Ticket ${esc(i.ref)}</span><span class="pill s-${i.status}">${esc(statusLabel)}</span>
+    <span class="pill p-${i.priority}">${PRI[i.priority]}</span>${i.department ? `<span class="pill dept">${esc(i.department)}</span>` : ""}
+    <span class="pill dept">${i.ticket_type === "service_request" ? "Service request" : "Incident"}</span><span class="pill dept">${esc(categoryLabel(i.category))}</span>${!i.assigned_manager ? `<span class="pill routing-exception">Needs an owner</span>` : ""}</div>
     <h3>${esc(i.title)}</h3><p>${esc(i.description)}</p>
-    <div class="meta">Raised by ${esc(i.employee_name || i.raised_by)} · ${ago(i.created_at)} · Department Handler: ${esc(i.assigned_manager || "Unassigned")}${i.assignee ? " · Assigned to " + esc(i.assignee) : ""}</div>`;
-  if (canSeeEmployeeRecord) h += `<div class="requester-detail"><span><b>Employee name</b> ${esc(i.employee_name || i.raised_by || "Not provided")}</span><span><b>Employee ID</b> ${esc(i.employee_id || "Not provided")}</span><span><b>Designation</b> ${esc(i.designation || "Not provided")}</span><span><b>Email</b> ${esc(i.employee_email || i.raised_by_email)}</span></div>`;
-  if (i.routing_reason && me.role !== "employee") h += `<p class="field-hint routing-reason">Chosen because: ${esc(i.routing_reason)} <span>(simulated assignment explanation in this workspace)</span></p>`;
-  if (!i.assigned_manager) h += `<p class="routing-exception-message">No eligible Department Handler is available yet. A System Admin will assign this ticket.</p>`;
-  if (canAssign) h += `<div class="actions"><button class="btn" type="button" data-reassign="${i.id}">Reassign to available Department Handler</button></div>`;
+    <div class="meta">Raised by ${esc(requesterIdentity)} · ${ago(i.created_at)} · ${esc(ownerRole)}: ${esc(i.assigned_manager || "Unassigned")}${i.assignee ? " · Assigned to " + esc(i.assignee) : ""}</div>`;
+  if (canSeeEmployeeRecord) h += `<div class="requester-detail"><span><b>Employee ID</b> ${esc(i.employee_id || "Not provided")}</span><span><b>Designation</b> ${esc(i.designation || "Not provided")}</span><span><b>Email</b> ${esc(i.employee_email || i.raised_by_email)}</span></div>`;
+  if (i.routing_reason && me.role !== "employee") h += `<p class="field-hint routing-reason">Assignment reason: ${esc(i.routing_reason)}</p>`;
+  if (!i.assigned_manager) h += `<p class="routing-exception-message">No Ticket Admin or available System Admin could take this ticket. It remains in the System Admin queue.</p>`;
+  h += `<div class="actions"><button class="btn" type="button" data-ticket-details="${i.id}">${detailsAreOpen ? "Hide ticket details" : "View ticket details"}</button></div>`;
+  if (detailsAreOpen) {
+    h += `<section class="ticket-details" aria-label="Ticket details">
+      <h4>Ticket details and history</h4>
+      <dl class="requester-detail"><span><b>Status</b> ${esc(statusLabel)}</span><span><b>${esc(ownerRole)}</b> ${esc(i.assigned_manager || "Unassigned")}</span><span><b>Created</b> ${esc(new Date(i.created_at).toLocaleString())}</span></dl>
+      ${ticketDetailsLoading.has(i.id) ? `<p class="hint">Loading ticket history…</p>` : window.TicketConversation.history(i)}
+    </section>`;
+  }
+  if (canAssign) h += `<div class="actions"><button class="btn" type="button" data-reassign="${i.id}">Reassign to available Ticket Admin</button></div>`;
+  if (canClose) h += `<div class="actions"><button class="btn close-ticket-button" type="button" data-act="close">Close resolved ticket</button></div>`;
+  if (canStart && !canManage) h += `<div class="actions"><button class="btn primary" type="button" data-act="start">Start ticket</button></div>`;
+  if (canReopen && !canManage) h += `<div class="actions"><button class="btn" type="button" data-act="reopen">Reopen ticket</button></div>`;
+  if (canResolveTicket) {
+    const resolveButtonLabel = i.is_requester ? "Mark my ticket resolved" : "Mark ticket resolved";
+    h += `<div class="field resolution-note-field"><label for="resolution-note-${i.id}">Resolution note</label><textarea id="resolution-note-${i.id}" maxlength="1000" placeholder="Describe the resolution" aria-describedby="resolution-note-hint-${i.id}"></textarea><span class="field-hint" id="resolution-note-hint-${i.id}">Required before marking this ticket resolved.</span></div>
+      <div class="actions"><button class="btn primary" type="button" data-act="resolve-ticket">${resolveButtonLabel}</button></div>`;
+  }
+  if (i.status === "closed" && !i.can_reopen) {
+    const reopenUnavailableReason = i.closed_at
+      ? "This ticket cannot be reopened after the three-day window from closure."
+      : "This ticket cannot be reopened because its closure time was not recorded.";
+    h += `<p class="field-hint">${reopenUnavailableReason}</p>`;
+  }
   if (i.admin_note) h += `<div class="note"><b>Admin update:</b> ${esc(i.admin_note)}</div>`;
   if (!["resolved", "closed"].includes(i.status) && i.resolution_target_hours) {
     const deadlineTone = i.sla_status === "Breached" ? "sla-breached" : i.sla_status === "At Risk" ? "sla-at-risk" : "sla-on-track";
     h += `<section class="sla-deadline ${deadlineTone}" aria-label="Provisional response and resolution deadlines"><strong>Provisional, pending service owner approval</strong><span>Response due: ${esc(dateCue(i.response_due_at))} · ${esc(slaCue(i.response_sla_status))}</span><span>Resolution due: ${esc(dateCue(i.resolution_due_at))} · ${esc(slaCue(i.resolution_sla_status))}</span></section>`;
   }
-  h += `<p class="field-hint">Priority assessment: ${esc(i.priority_reason || "Not available")}${i.priority_reported && i.priority_reported !== i.priority ? ` · Reported as ${esc(PRI[i.priority_reported] || i.priority_reported)}` : ""}${i.priority_override_reason ? ` · Department Handler override: ${esc(i.priority_override_reason)}` : ""}</p>`;
+  h += `<p class="field-hint">Priority assessment: ${esc(i.priority_reason || "Not available")}${i.priority_reported && i.priority_reported !== i.priority ? ` · Reported as ${esc(PRI[i.priority_reported] || i.priority_reported)}` : ""}${i.priority_override_reason ? ` · Ticket Admin override: ${esc(i.priority_override_reason)}` : ""}</p>`;
   if (i.status === "resolved" && i.auto_close_at) h += `<p class="field-hint">Scheduled to close ${new Date(i.auto_close_at).toLocaleString()} unless reopened.</p>`;
   h += `<div class="actions"><button class="btn" type="button" data-comment-act="toggle">${commentsOpen.has(i.id) ? "Hide comments" : "Comments"}</button></div>`;
   if (commentsOpen.has(i.id)) {
     h += `<section class="comment-thread" aria-label="Ticket comments">
       <h4>Ticket conversation</h4>
       ${window.TicketConversation.comments(i.id)}
-      ${attachmentsByIssue[i.id] ? `<div class="attachment-list"><strong>Attachments</strong>${attachmentsByIssue[i.id].length ? attachmentsByIssue[i.id].map((file) => `<button class="text-link attachment-link" type="button" data-download-attachment="${file.id}">${esc(file.filename)} <span class="field-hint">(${(file.size_bytes / 1024).toFixed(0)} KB)</span></button>`).join("") : `<span class="field-hint">No files attached.</span>`}</div>` : ""}
+      ${i.can_access_attachments ? attachmentsByIssue[i.id] ? `<div class="attachment-list"><strong>Attachments</strong>${attachmentsByIssue[i.id].length ? attachmentsByIssue[i.id].map((file) => `<button class="text-link attachment-link" type="button" data-download-attachment="${file.id}">${esc(file.filename)} <span class="field-hint">(${(file.size_bytes / 1024).toFixed(0)} KB)</span></button>`).join("") : `<span class="field-hint">No files attached.</span>`}</div>` : "" : `<p class="field-hint">Attachments are restricted to people in this ticket's workflow.</p>`}
       ${commentsLoading.has(i.id) || !commentsByIssue[i.id] ? "" : canComment ? `<form class="comment-form" data-comment-form="${i.id}">
         <label for="comment-${i.id}">Add a comment</label>
         <textarea id="comment-${i.id}" name="body" maxlength="2000" required placeholder="Share an update or ask a question"></textarea>
-        ${me.role === "admin" || (me.role === "manager" && i.assigned_manager_id === me.id) ? `<label class="internal-note-toggle"><input type="checkbox" name="is_internal"> Internal note (support team only)</label>` : ""}
-        <div class="comment-actions"><button class="btn primary" type="submit">Post comment</button><input id="attachment-file-${i.id}" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.csv,.docx,.xlsx"><button class="btn" type="button" data-upload-attachment="${i.id}">Upload file</button>${me.role === "admin" || (me.role === "manager" && i.assigned_manager_id === me.id) ? `<button class="btn" type="button" data-ai-draft="${i.id}" ${window.IssueDeskState.aiEnabled ? "" : "disabled title=\"Configure AI_API_URL, AI_MODEL and AI_API_KEY to enable\""}>AI reply draft</button>` : ""}</div>
-        ${(me.role === "admin" || (me.role === "manager" && i.assigned_manager_id === me.id)) && !window.IssueDeskState.aiEnabled ? `<span class="field-hint">AI drafts are off until an AI service is configured.</span>` : ""}
-      </form>` : `<p class="field-hint">Read-only tracking: only the assigned Department Handler or system administrator can respond or add files.</p>`}
+        ${canAddInternalNote ? `<label class="internal-note-toggle"><input type="checkbox" name="is_internal"> Internal note (support team only)</label>` : ""}
+        <div class="comment-actions"><button class="btn primary" type="submit">Post comment</button><input id="attachment-file-${i.id}" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.csv,.docx,.xlsx"><button class="btn" type="button" data-upload-attachment="${i.id}">Upload file</button>${canDraftReply ? `<button class="btn" type="button" data-ai-draft="${i.id}" ${window.IssueDeskState.aiEnabled ? "" : "disabled title=\"Configure AI_API_URL, AI_MODEL and AI_API_KEY to enable\""}>AI reply draft</button>` : ""}</div>
+        ${canDraftReply && !window.IssueDeskState.aiEnabled ? `<span class="field-hint">AI drafts are off until an AI service is configured.</span>` : ""}
+      </form>` : `<p class="field-hint">Read-only tracking: only the assigned Ticket Admin or system administrator can respond or add files.</p>`}
     </section>`;
   }
   if (canManage) {
     h += `<div class="actions">`;
     if (i.status === "new") h += `<button class="btn primary" data-act="start">Start work</button>`;
-    if (i.status !== "resolved" && i.status !== "closed") h += `<button class="btn" data-act="resolve">Mark resolved</button>`;
-    else h += `<button class="btn" data-act="reopen">Reopen</button>`;
+    if (i.status !== "resolved" && i.status !== "closed") h += `<button class="btn" data-act="resolve">Record resolution and mark resolved</button>`;
+    else if (i.can_reopen) h += `<button class="btn" data-act="reopen">Reopen</button>`;
     h += `<button class="btn" data-act="toggle">${open.has(i.id) ? "Hide details" : "Triage details"}</button></div>`;
+    if (i.status !== "resolved" && i.status !== "closed") h += `<div class="field resolution-note-field"><label for="resolution-note-${i.id}">Resolution note</label><textarea id="resolution-note-${i.id}" maxlength="1000" placeholder="Describe the fix or action taken" aria-describedby="resolution-note-hint-${i.id}"></textarea><span class="field-hint" id="resolution-note-hint-${i.id}">Required before this ticket can be marked resolved.</span></div>`;
     if (open.has(i.id)) {
-      const statusOptions = me.role === "admin" || i.status === "closed"
-        ? STATUS
-        : Object.fromEntries(Object.entries(STATUS).filter(([key]) => key !== "closed"));
+      const statusOptions = Object.fromEntries(Object.entries(STATUS).filter(([key]) =>
+        (key !== "closed" || i.status === "closed") &&
+        (i.status !== "closed" || key !== "resolved") &&
+        (i.status !== "closed" || i.can_reopen || key === "closed")
+      ));
       const opt = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${v}</option>`).join("");
       h += `<div class="triage">
         <div class="field"><label for="st-${i.id}">Status</label><select id="st-${i.id}">${opt(statusOptions, i.status)}</select></div>
         <div class="field"><label for="pr-${i.id}">Priority</label><select id="pr-${i.id}">${opt(PRI, i.priority)}</select></div>
-        ${me.role === "admin" ? `<div class="field full"><label for="manager-${i.id}">Department handler</label><select id="manager-${i.id}"><option value="">Choose an available department handler</option>${users.filter((u) => u.role === "manager" && u.department_id === i.department_id && u.is_active && u.manager_available).map((u) => `<option value="${u.id}" ${u.id === i.assigned_manager_id ? "selected" : ""}>${esc(u.name)} · ${esc(u.department || "No department")}</option>`).join("")}</select><span class="field-hint">Choose an available handler from this ticket's department.</span></div>` : ""}
+        ${hasPermission("system.manage") ? `<div class="field full"><label for="manager-${i.id}">Ticket Admin</label><select id="manager-${i.id}"><option value="">Choose an available Ticket Admin</option>${users.filter((u) => u.role === "manager" && u.department_id === i.department_id && u.is_active && u.manager_available).map((u) => `<option value="${u.id}" ${u.id === i.assigned_manager_id ? "selected" : ""}>${esc(u.name)} · ${esc(u.department || "No department")}</option>`).join("")}</select><span class="field-hint">Choose an available Ticket Admin from the ticket's department.</span></div>` : ""}
         <div class="field full"><label for="override-${i.id}">Priority override reason</label><textarea id="override-${i.id}" maxlength="500" placeholder="Required only when changing the assessed priority">${esc(i.priority_override_reason || "")}</textarea></div>
         <div class="field"><label for="as-${i.id}">Assigned to</label><input id="as-${i.id}" maxlength="120" value="${esc(i.assignee)}"></div>
         <div class="field full"><label for="nt-${i.id}">Update for the employee</label><textarea id="nt-${i.id}" maxlength="1000" style="min-height:70px">${esc(i.admin_note)}</textarea></div>
@@ -739,7 +865,7 @@ function render() {
   if ($("list").contains(a) && (a.tagName === "TEXTAREA" || a.tagName === "INPUT")) { pending = true; return; }
   pending = false;
   const fresh = queueNewCount;
-  $("newbadge").hidden = !["admin", "manager", "supervisor", "director"].includes(me.role) || !fresh;
+  $("newbadge").hidden = !(hasPermission("tickets.work_assigned") || hasPermission("tickets.work_any") || hasPermission("tickets.reassign")) || !fresh;
   $("newbadge").textContent = fresh;
   if (!hasLoadedIssues) {
     $("list").innerHTML = `<div class="panel empty"><strong>Loading requests</strong><span>Your latest request activity will appear here.</span></div>`;
@@ -750,7 +876,7 @@ function render() {
     const filtered = Boolean($("q-text").value.trim()) || !["open", "all"].includes($("q-status").value);
     if (filtered) {
       const noResultsMessage = $("q-status").value === "unassigned"
-        ? "Every open ticket has an assigned Department Handler."
+        ? "Every open ticket has an assigned Ticket Admin."
         : "Try another search or adjust the status filter.";
       $("list").innerHTML = `<div class="panel empty"><strong>No tickets match these filters</strong><span>${noResultsMessage}</span><button class="btn" type="button" data-action="clear-filters">Clear filters</button></div>`;
       updateTicketView();
@@ -764,7 +890,7 @@ function render() {
       : me.role === "manager"
         ? "Tickets from every department, including resolved history, will appear here."
         : me.role === "admin" && $("q-status").value === "unassigned"
-          ? "All open tickets currently have an assigned Department Handler."
+          ? "All open tickets currently have an assigned Ticket Admin."
           : "Tickets will appear here as employees raise requests.";
     $("list").innerHTML = `<div class="panel empty"><strong>No tickets in this view</strong><span>${emptyMessage}</span>${emptyLabel}</div>`;
     updateTicketView();
@@ -779,6 +905,11 @@ $("toggle-ticket-view").addEventListener("click", () => {
   updateTicketView();
 });
 $("ticket-table").addEventListener("click", async (event) => {
+  const reassignButton = event.target.closest("[data-reassign]");
+  if (reassignButton) {
+    openReassign([Number(reassignButton.dataset.reassign)]);
+    return;
+  }
   const button = event.target.closest("[data-open-ticket]");
   if (!button) return;
   await openTicket(Number(button.dataset.openTicket));
@@ -813,21 +944,19 @@ async function loadReports() {
     const maxDay = Math.max(1, ...days.flatMap((day) => [r.raised_by_day.find((x) => x.date === day)?.count || 0, r.resolved_by_day.find((x) => x.date === day)?.count || 0]));
     $("report-raised-chart").innerHTML = days.length ? `<div class="report-chart-legend"><span>Raised</span><span>Resolved</span></div><div class="report-chart-columns">${days.map((day) => { const raised = r.raised_by_day.find((x) => x.date === day)?.count || 0; const resolved = r.resolved_by_day.find((x) => x.date === day)?.count || 0; return `<div class="report-chart-day" aria-label="${day}: ${raised} raised, ${resolved} resolved"><div class="report-chart-bars"><span class="report-chart-raised" style="height:${Math.max(2, raised / maxDay * 100)}%"></span><span class="report-chart-resolved" style="height:${Math.max(2, resolved / maxDay * 100)}%"></span></div><small>${esc(day.slice(5))}</small></div>`; }).join("")}</div>` : `<p class="field-hint">No ticket activity for these dates.</p>`;
     for (const [id, list] of [["report-department-table", r.raised_by_department], ["report-category-table", r.raised_by_category], ["report-priority-table", r.raised_by_priority], ["report-type-table", r.raised_by_type]]) reportTable(id, ["Group", "Count"], list.map((x) => [x.name, x.count]));
-    reportTable("report-resolved-table", ["Department Handler", "Resolved", "Currently open", "Avg resolution hours", "On time", "Missed"], r.resolved_by_ticket_admin.map((x) => [x.ticket_admin, x.resolved, x.currently_open, x.average_resolution_hours, x.on_time, x.missed]));
+    reportTable("report-resolved-table", ["Assigned owner", "Resolved", "Currently open", "Avg resolution hours", "On time", "Missed"], r.resolved_by_ticket_admin.map((x) => [x.ticket_admin, x.resolved, x.currently_open, x.average_resolution_hours, x.on_time, x.missed]));
     $("report-resolved-total").textContent = `${r.total_resolved} tickets were resolved in the selected period; averages and SLA compliance use these resolution records.`;
-    $("report-unassigned").textContent = `${r.unassigned_open} open tickets have no assigned Department Handler.`;
-    reportTable("report-workload-table", ["Department Handler", "Open", "Capacity", "Category skills"], r.workload_by_ticket_admin.map((x) => [x.ticket_admin, x.open, x.capacity, x.category_skills.join(", ")]));
+    $("report-unassigned").textContent = `${r.unassigned_open} open tickets have no assigned Ticket Admin.`;
+    reportTable("report-workload-table", ["Assigned owner", "Open", "Capacity", "Category skills"], r.workload_by_ticket_admin.map((x) => [x.ticket_admin, x.open, x.capacity, x.category_skills.join(", ")]));
     reportTable("report-reassignment-table", ["Ticket", "Actor", "From", "To", "Reason", "Time"], r.reassignments.map((x) => [x.ticket_code, x.actor, x.from, x.to, x.reason, x.at]));
     reportTable("report-deadlines-table", ["State", "Count"], [["On track", r.deadline_performance.on_track], ["At risk", r.deadline_performance.at_risk], ["Missed", r.deadline_performance.missed]]);
-    const integrationPanel = $("integration-report-panel");
-    integrationPanel.hidden = me.role !== "admin";
-    if (me.role === "admin") reportTable("report-integrations-table", ["Provider", "Status", "Count"], Object.entries(r.integration_status || {}).flatMap(([provider, values]) => Object.entries(values).map(([status, count]) => [provider, status, count])));
     $("reports-content").setAttribute("aria-busy", "false");
   } catch (e) { error.textContent = e.message; $("reports-content").setAttribute("aria-busy", "false"); }
 }
 $("reports-apply").addEventListener("click", loadReports);
 $("report-period").addEventListener("change", () => { const custom = $("report-period").value === "custom"; $("report-start-wrap").hidden = !custom; $("report-end-wrap").hidden = !custom; });
-$("reports-xlsx").addEventListener("click", () => { location.href = "/reports/export.xlsx?" + reportParams().toString(); });
+$("reports-pdf").addEventListener("click", () => { location.href = "/reports/export.pdf?" + reportParams().toString(); });
+$("reports-csv").addEventListener("click", () => { location.href = "/reports/export.csv?" + reportParams().toString() + "&report=resolved"; });
 document.querySelectorAll("[data-report-csv]").forEach((button) => button.addEventListener("click", () => { location.href = `/reports/export.csv?${reportParams().toString()}&report=${encodeURIComponent(button.dataset.reportCsv)}`; }));
 document.querySelectorAll("[data-print-report]").forEach((button) => button.addEventListener("click", () => {
   const panel = document.querySelector(`[data-report-panel="${button.dataset.printReport}"]`);
@@ -838,23 +967,89 @@ document.querySelectorAll("[data-print-report]").forEach((button) => button.addE
   popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>TNS Help Desk ${esc(button.dataset.printReport)} report</title><link rel="stylesheet" href="/css/styles.css"><style>body{padding:24px}.report-panel-head button{display:none!important}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:6px;text-align:left}@media print{@page{size:landscape;margin:12mm}}</style></head><body><h1>TNS Help Desk report</h1><p>${esc(currentReport?.start_date || "")} to ${esc(currentReport?.end_date || "")} · Asia/Calcutta</p>${panel.outerHTML}</body></html>`);
   popup.document.close(); popup.focus(); setTimeout(() => popup.print(), 250);
 }));
-$("list").addEventListener("change", (event) => {
+function setTicketSelected(id, departmentId, selected) {
+  if (selected) {
+    selectedTicketIds.add(id);
+    selectedTicketDepartments.set(id, departmentId);
+  } else {
+    selectedTicketIds.delete(id);
+    selectedTicketDepartments.delete(id);
+  }
+}
+
+function clearTicketSelection() {
+  selectedTicketIds.clear();
+  selectedTicketDepartments.clear();
+  $("select-page-tickets").checked = false;
+  $("selected-ticket-count").textContent = "0 selected";
+}
+
+document.addEventListener("change", (event) => {
   const checkbox = event.target.closest("[data-select-ticket]"); if (!checkbox) return;
-  const id = Number(checkbox.dataset.selectTicket); checkbox.checked ? selectedTicketIds.add(id) : selectedTicketIds.delete(id);
+  const id = Number(checkbox.dataset.selectTicket);
+  const issue = issues.find((item) => item.id === id);
+  if (!issue) { checkbox.checked = false; return; }
+  const selectedDepartments = new Set(selectedTicketDepartments.values());
+  if (checkbox.checked && selectedDepartments.size && !selectedDepartments.has(issue.department_id)) {
+    checkbox.checked = false;
+    toast("Bulk reassignment is limited to one department. Clear the current selection to choose another department.");
+    return;
+  }
+  setTicketSelected(id, issue.department_id, checkbox.checked);
   $("selected-ticket-count").textContent = `${selectedTicketIds.size} selected`;
+  $("select-page-tickets").checked = issues.length > 0 && issues.every((item) => selectedTicketIds.has(item.id));
 });
-$("select-page-tickets").addEventListener("change", (event) => { issues.forEach((item) => event.target.checked ? selectedTicketIds.add(item.id) : selectedTicketIds.delete(item.id)); render(); });
+$("select-page-tickets").addEventListener("change", (event) => {
+  if (!event.target.checked) {
+    issues.forEach((item) => setTicketSelected(item.id, item.department_id, false));
+    render();
+    return;
+  }
+  const selectedDepartment = selectedTicketDepartments.size
+    ? selectedTicketDepartments.values().next().value
+    : issues[0]?.department_id;
+  if (selectedDepartment == null) { event.target.checked = false; return; }
+  if ([...selectedTicketDepartments.values()].some((departmentId) => departmentId !== selectedDepartment)) {
+    event.target.checked = false;
+    toast("Clear the current selection before selecting tickets from another department.");
+    return;
+  }
+  const pageIssues = issues.filter((item) => item.department_id === selectedDepartment);
+  pageIssues.forEach((item) => setTicketSelected(item.id, item.department_id, true));
+  if (pageIssues.length !== issues.length) toast("Selected tickets from one department only. Run another reassignment for other departments.");
+  render();
+});
 function openReassign(ids) {
+  const selectedIssues = ids.map((id) => issues.find((item) => item.id === id)).filter(Boolean);
+  const ticketDepartments = ids.map((id) => selectedTicketDepartments.get(id) ?? selectedIssues.find((item) => item.id === id)?.department_id);
+  const departments = new Set(ticketDepartments.filter((id) => id != null));
+  if (ticketDepartments.some((id) => id == null) || (ids.length > 1 && departments.size !== 1)) {
+    toast("Bulk reassignment requires tickets from one department. Clear the selection and try again.");
+    return;
+  }
   reassignIssueIds = ids;
-  $("reassign-context").textContent = ids.length === 1 ? `Reassign ${issues.find((item) => item.id === ids[0])?.ref || "ticket"}.` : `Reassign ${ids.length} selected tickets to one Department Handler.`;
-  const issue = issues.find((item) => item.id === ids[0]);
-  $("reassign-target").innerHTML = `<option value="">Loading eligible Department Handlers…</option>`;
+  $("reassign-context").textContent = ids.length === 1 ? `Reassign ${issues.find((item) => item.id === ids[0])?.ref || "ticket"}.` : `Reassign ${ids.length} selected tickets to one Ticket Admin.`;
+  const issue = selectedIssues[0];
+  $("reassign-target").innerHTML = `<option value="">Loading eligible Ticket Admins…</option>`;
   $("reassign-error").textContent = ""; $("reassign-suggestion").textContent = "";
+  $("reassign-reason").value = "";
+  $("reassign-other").value = "";
+  $("reassign-other-wrap").hidden = true;
+  $("reassign-other").required = false;
+  $("reassign-confirm").disabled = true;
   $("reassign-dialog").showModal();
-  api("/reassignment-options" + (issue ? `?category=${encodeURIComponent(issue.category)}&department_id=${issue.department_id}` : "")).then((result) => {
-    $("reassign-target").innerHTML = `<option value="">Choose a Department Handler</option>` + result.items.map((agent) => `<option value="${agent.id}">${esc(agent.name)} · ${agent.open_workload}/${agent.capacity} open · Skills: ${esc(agent.skills.join(", ") || "Not specified")}</option>`).join("");
-    $("reassign-suggestion").textContent = result.suggestion_reason || "Eligible Department Handlers are listed by current workload.";
-    if (result.suggested_id) $("reassign-target").value = String(result.suggested_id);
+  const departmentId = ticketDepartments[0];
+  const query = new URLSearchParams({ category: issue?.category || "Other", department_id: String(departmentId) });
+  if (ids.length === 1 && issue?.assigned_manager_id) query.set("exclude_manager_id", String(issue.assigned_manager_id));
+  api("/reassignment-options?" + query.toString()).then((result) => {
+    $("reassign-target").innerHTML = `<option value="">Choose a Ticket Admin</option>` + result.items.map((agent) => `<option value="${agent.id}">${esc(agent.name)} · ${agent.open_workload}/${agent.capacity} open · Skills: ${esc(agent.skills.join(", ") || "Not specified")}</option>`).join("");
+    const suggestedIsEligible = result.items.some((agent) => agent.id === result.suggested_id);
+    $("reassign-suggestion").textContent = suggestedIsEligible
+      ? result.suggestion_reason
+      : (result.items.length ? "Choose a different available Ticket Admin in this department." : "No eligible Ticket Admin is available.");
+    if (suggestedIsEligible) $("reassign-target").value = String(result.suggested_id);
+    $("reassign-confirm").disabled = result.items.length === 0;
+    if (!result.items.length) $("reassign-error").textContent = "No available Ticket Admin with capacity was found in this department.";
   }).catch((e) => { $("reassign-error").textContent = e.message; });
 }
 $("reassign-cancel").addEventListener("click", () => $("reassign-dialog").close());
@@ -863,12 +1058,12 @@ $("bulk-reassign-button").addEventListener("click", () => selectedTicketIds.size
 $("reassign-confirm").addEventListener("click", async () => {
   const reason = $("reassign-reason").value === "Other" ? $("reassign-other").value.trim() : $("reassign-reason").value;
   const targetId = Number($("reassign-target").value);
-  if (!targetId || !reason) { $("reassign-error").textContent = "Choose a Department Handler and give a reason."; return; }
+  if (!targetId || !reason) { $("reassign-error").textContent = "Choose a Ticket Admin and give a reason."; return; }
   const button = $("reassign-confirm"); button.disabled = true;
   try {
     if (reassignIssueIds.length === 1) await api(`/issues/${reassignIssueIds[0]}/reassign`, {method:"POST", body:{assigned_manager_id:targetId, reason}});
     else await api("/issues/reassign-bulk", {method:"POST", body:{issue_ids:reassignIssueIds, assigned_manager_id:targetId, reason}});
-    selectedTicketIds.clear(); $("reassign-dialog").close(); toast("Ticket ownership updated."); await refresh();
+    clearTicketSelection(); $("reassign-dialog").close(); toast("Ticket ownership updated."); await refresh();
   } catch (e) { $("reassign-error").textContent = e.message; } finally { button.disabled = false; }
 });
 document.querySelectorAll("[data-report-export]").forEach((button) => button.addEventListener("click", async () => {
@@ -977,6 +1172,17 @@ async function downloadAttachment(issueId, attachmentId) {
 }
 
 $("list").addEventListener("click", async (e) => {
+  const detailsButton = e.target.closest("[data-ticket-details]");
+  if (detailsButton) {
+    const id = Number(detailsButton.dataset.ticketDetails);
+    if (ticketDetailsOpen.has(id)) {
+      ticketDetailsOpen.delete(id);
+      render();
+    } else {
+      await openTicket(id);
+    }
+    return;
+  }
   const aiButton = e.target.closest("[data-ai-draft]");
   if (aiButton) {
     const id = Number(aiButton.dataset.aiDraft);
@@ -1046,7 +1252,33 @@ $("list").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const id = Number(b.closest(".card").dataset.id), act = b.dataset.act;
-  if (!["admin", "manager"].includes(me.role)) return;
+  if (act === "resolve-ticket") {
+    const ticket = issues.find((item) => item.id === id);
+    if (!ticket?.can_resolve) return;
+    const note = $("resolution-note-" + id)?.value.trim() || "";
+    if (!note) {
+      $("resolution-note-" + id)?.focus();
+      toast("Add a resolution note before marking your ticket resolved.");
+      return;
+    }
+    if (await triage(id, { status: "resolved", resolution_note: note })) {
+      toast("Your ticket was marked resolved.");
+    }
+    return;
+  }
+  if (act === "close") {
+    if (await triage(id, { status: "closed" })) toast("Ticket closed.");
+    return;
+  }
+  if (act === "start") {
+    if (hasPermission("tickets.start_visible") && await triage(id, { status: "in_progress" })) toast("Ticket started.");
+    return;
+  }
+  if (act === "reopen") {
+    if (hasPermission("tickets.reopen_visible") && await triage(id, { status: "in_progress" })) toast("Ticket reopened.");
+    return;
+  }
+  if (!hasPermission("tickets.work_assigned") && !hasPermission("tickets.work_any")) return;
   if (act === "toggle") {
     if (open.has(id)) open.delete(id);
     else {
@@ -1055,7 +1287,17 @@ $("list").addEventListener("click", async (e) => {
     }
     render();
   } else if (act === "start") triage(id, { status: "in_progress" });
-  else if (act === "resolve") triage(id, { status: "resolved" });
+  else if (act === "resolve") {
+    const note = $("resolution-note-" + id)?.value.trim() || "";
+    if (!note) {
+      $("resolution-note-" + id)?.focus();
+      toast("Add a resolution note before marking the ticket resolved.");
+      return;
+    }
+    if (await triage(id, { status: "resolved", resolution_note: note })) {
+      toast("Ticket marked resolved.");
+    }
+  }
   else if (act === "reopen") triage(id, { status: "in_progress" });
   else if (act === "save") {
     const patch = {
@@ -1065,7 +1307,8 @@ $("list").addEventListener("click", async (e) => {
       assignee: $("as-" + id).value,
       admin_note: $("nt-" + id).value,
     };
-    if (me.role === "admin") {
+    if (patch.status === "resolved") patch.resolution_note = $("resolution-note-" + id)?.value.trim() || "";
+    if (hasPermission("system.manage")) {
       const managerId = Number($("manager-" + id).value);
       const current = issues.find((issue) => issue.id === id);
       if (managerId && managerId !== current?.assigned_manager_id) {
@@ -1158,7 +1401,7 @@ $("form").addEventListener("submit", async (e) => {
   } finally {
     submit.removeAttribute("aria-busy");
     submitLabel.textContent = "Submit ticket";
-    submit.disabled = me.role === "employee" && !(me.employee_id && me.designation);
+  submit.disabled = !(me.employee_id && me.designation);
   }
 });
 
@@ -1173,17 +1416,17 @@ async function loadTicketAdmins() {
   try {
     users = await api("/ticket-admins");
     const previous = $("q-owner").value || $("q-owner").dataset.pendingValue || "";
-    $("q-owner").innerHTML = `<option value="">All Department Handlers</option>` + users.map((agent) => `<option value="${agent.id}">${esc(agent.name)}${agent.is_active && agent.manager_available ? "" : " (unavailable)"}</option>`).join("");
+    $("q-owner").innerHTML = `<option value="">All ticket owners</option>` + users.map((agent) => `<option value="${agent.id}">${esc(agent.name)} · ${agent.role === "admin" ? "System Admin" : "Ticket Admin"}${agent.is_active && agent.manager_available ? "" : " (unavailable)"}</option>`).join("");
     if (previous) $("q-owner").value = previous;
     const selectedReportOwner = $("report-owner").value;
-    $("report-owner").innerHTML = `<option value="">All Department Handlers</option>` + users.map((agent) => `<option value="${agent.id}">${esc(agent.name)}</option>`).join("");
+    $("report-owner").innerHTML = `<option value="">All ticket owners</option>` + users.map((agent) => `<option value="${agent.id}">${esc(agent.name)} · ${agent.role === "admin" ? "System Admin" : "Ticket Admin"}</option>`).join("");
     if (selectedReportOwner) $("report-owner").value = selectedReportOwner;
   }
   catch (error) { toast(error.message); }
 }
 
 async function loadUsers() {
-  if (me.role !== "admin") return;
+  if (!hasPermission("system.manage")) return;
   try {
     [users, routes, accessRequests, activityEvents, supportCategories, caprSettings] = await Promise.all([
       api("/users"), api("/routing"), api("/access-requests"), api("/audit?page=1&page_size=50"), api("/admin/categories"), api("/capr-mode"),
@@ -1195,10 +1438,11 @@ async function loadUsers() {
       : "Using the deployment CAPR_MODE environment default until this setting is saved.";
     renderUsers();
     const previousOwner = $("q-owner").value || $("q-owner").dataset.pendingValue || "";
-    $("q-owner").innerHTML = `<option value="">All Department Handlers</option>` + users.filter((agent) => agent.role === "manager").map((agent) => `<option value="${agent.id}">${esc(agent.name)}${agent.is_active && agent.manager_available ? "" : " (unavailable)"}</option>`).join("");
+    const ticketOwners = users.filter((agent) => agent.role === "manager" || agent.role === "admin");
+    $("q-owner").innerHTML = `<option value="">All ticket owners</option>` + ticketOwners.map((agent) => `<option value="${agent.id}">${esc(agent.name)} · ${esc(agent.access_role_label)}${agent.is_active && agent.manager_available ? "" : " (unavailable)"}</option>`).join("");
     if (previousOwner) $("q-owner").value = previousOwner;
     const selectedReportOwner = $("report-owner").value;
-    $("report-owner").innerHTML = `<option value="">All Department Handlers</option>` + users.filter((agent) => agent.role === "manager").map((agent) => `<option value="${agent.id}">${esc(agent.name)}</option>`).join("");
+    $("report-owner").innerHTML = `<option value="">All ticket owners</option>` + ticketOwners.map((agent) => `<option value="${agent.id}">${esc(agent.name)} · ${esc(agent.access_role_label)}</option>`).join("");
     if (selectedReportOwner) $("report-owner").value = selectedReportOwner;
     renderManagerProfile();
     renderRoutes();
@@ -1294,7 +1538,7 @@ $("manager-profile-form").addEventListener("submit", async (event) => {
     users = users.map((user) => user.id === id ? updated : user);
     renderManagerProfile();
     renderRoutes();
-    toast("Department handler settings saved");
+    toast("Ticket Admin settings saved");
   } catch (ex) {
     error.textContent = ex.message;
   } finally {
@@ -1323,15 +1567,16 @@ $("capr-mode-form").addEventListener("submit", async (event) => {
 function renderUsers() {
   const deptOpts = (cur) => `<option value="">Not set</option>` +
     departments.map((d) => `<option value="${d.id}" ${d.id === cur ? "selected" : ""}>${esc(d.name)}</option>`).join("");
-  const roleName = { admin: "System Admin", employee: "Employee", manager: "Department Handler", supervisor: "Department Head", director: "Director" };
-  $("users").innerHTML = `<thead><tr><th>Name</th><th>Email</th><th>Employee ID</th><th>Designation</th><th>Department</th><th>Role</th><th>Active</th></tr></thead><tbody>` +
-    users.map((u) => `<tr data-uid="${u.id}"><td>${esc(u.name)}</td><td>${esc(u.email)}</td>
+  const roleName = { admin: "System Admin", employee: "Employee (standard access)", manager: "Ticket Admin", supervisor: "Manager", director: "Director" };
+  $("users").innerHTML = `<thead><tr><th>Name</th><th>Identity</th><th>Email</th><th>Employee ID</th><th>Designation</th><th>Department</th><th>Access role</th><th>Active</th><th>Fallback availability</th></tr></thead><tbody>` +
+    users.map((u) => `<tr data-uid="${u.id}"><td>${esc(u.name)}</td><td>${esc(u.identity === "employee" ? "Employee" : "—")}</td><td>${esc(u.email)}</td>
       <td><input data-field="employee_id" aria-label="Employee ID for ${esc(u.name)}" maxlength="50" value="${esc(u.employee_id || "")}"></td>
       <td><input data-field="designation" aria-label="Designation for ${esc(u.name)}" maxlength="120" value="${esc(u.designation || "")}"></td>
       <td><select data-field="department_id" aria-label="Department for ${esc(u.name)}">${deptOpts(u.department_id)}</select></td>
-      <td><select data-field="role" aria-label="Role for ${esc(u.name)}">
-        ${Object.entries(roleName).map(([role, label]) => `<option value="${role}" ${u.role === role ? "selected" : ""}>${label}</option>`).join("")}
-      </select></td><td><input type="checkbox" data-field="is_active" aria-label="Active access for ${esc(u.name)}" ${u.is_active ? "checked" : ""}></td></tr>`).join("") + `</tbody>`;
+      <td><select data-field="access_role" aria-label="Access role for ${esc(u.name)}">
+        ${Object.entries(roleName).map(([role, label]) => `<option value="${role}" ${(u.access_role || u.role) === role ? "selected" : ""}>${label}</option>`).join("")}
+      </select></td><td><input type="checkbox" data-field="is_active" aria-label="Active access for ${esc(u.name)}" ${u.is_active ? "checked" : ""}></td>
+      <td>${u.role === "admin" ? `<input type="checkbox" data-field="manager_available" aria-label="Available for ticket fallback: ${esc(u.name)}" ${u.manager_available ? "checked" : ""}>` : "—"}</td></tr>`).join("") + `</tbody>`;
 }
 
 function renderRoutes() {
@@ -1339,11 +1584,11 @@ function renderRoutes() {
   const managers = users.filter((u) => u.role === "manager" && u.is_active && u.department_id === selectedDepartment);
   $("route-manager").innerHTML = managers.length
     ? managers.map((manager) => `<option value="${manager.id}">${esc(manager.name)} ? ${esc(manager.department || "No department")}</option>`).join("")
-    : `<option value="">No active department handlers</option>`;
+    : `<option value="">No active Ticket Admins</option>`;
   $("routes").innerHTML = routes.length
-    ? `<thead><tr><th>Department</th><th>Problem category</th><th>Department handler</th><th>Availability</th><th>Open capacity</th><th>Action</th></tr></thead><tbody>` +
+    ? `<thead><tr><th>Department</th><th>Problem category</th><th>Ticket Admin</th><th>Availability</th><th>Open capacity</th><th>Action</th></tr></thead><tbody>` +
       routes.map((route) => `<tr><td>${esc(route.department)}</td><td>${route.category === "*" ? "Default" : esc(route.category)}</td><td>${esc(route.manager)}</td><td>${route.manager_available ? "Available" : "Unavailable"}</td><td>${route.manager_capacity}</td><td><button class="btn" type="button" data-remove-route="${route.id}">Remove route</button></td></tr>`).join("") + `</tbody>`
-    : `<caption>No department routes are configured. Provisioned department handlers will be used as department defaults.</caption>`;
+    : `<caption>No department routes are configured. Provisioned Ticket Admins will be used as department defaults.</caption>`;
 }
 
 function renderAccessRequests() {
@@ -1352,13 +1597,13 @@ function renderAccessRequests() {
     table.innerHTML = `<caption>No pending access requests.</caption>`;
     return;
   }
-  const roleName = { employee: "Employee", manager: "Department Handler", supervisor: "Department Head", director: "Director", admin: "System Admin" };
+  const roleName = { employee: "Employee (standard access)", manager: "Ticket Admin", supervisor: "Manager", director: "Director", admin: "System Admin" };
   const deptOptions = (requested, allowAll = false) =>
     `<option value="">${allowAll ? "No department" : "Choose department"}</option>` +
     departments.map((department) => `<option value="${department.id}" ${department.name.toLowerCase() === requested.toLowerCase() ? "selected" : ""}>${esc(department.name)}</option>`).join("");
-  table.innerHTML = `<thead><tr><th>Requester</th><th>Role requested</th><th>Department requested</th><th>Assign department</th><th>Actions</th></tr></thead><tbody>` +
+  table.innerHTML = `<thead><tr><th>Requester</th><th>Access role requested</th><th>Department requested</th><th>Assign department</th><th>Actions</th></tr></thead><tbody>` +
     accessRequests.map((request) => `<tr data-request-id="${request.id}">
-      <td>${esc(request.name)}<br><span class="hint">${esc(request.email)}</span>${request.requested_role === "employee" ? `<br><span class="hint">Employee ID: ${esc(request.employee_id)} · ${esc(request.designation)}</span>` : ""}${request.message ? `<br><span class="hint">${esc(request.message)}</span>` : ""}</td>
+      <td>${esc(request.name)}<br><span class="hint">${esc(request.email)}</span><br><span class="hint">Employee ID: ${esc(request.employee_id)} · ${esc(request.designation)}</span>${request.message ? `<br><span class="hint">${esc(request.message)}</span>` : ""}</td>
       <td>${roleName[request.requested_role] || esc(request.requested_role)}</td>
       <td>${esc(request.requested_department || "Not specified")}</td>
       <td>${request.requested_role === "admin" ? `<span class="hint">Organization-wide</span>` : `<select data-request-department aria-label="Department to assign to ${esc(request.name)}">${deptOptions(request.requested_department)}</select>`}</td>
@@ -1383,7 +1628,7 @@ $("access-requests").addEventListener("click", async (event) => {
       }
       await api(`/access-requests/${id}/approve`, {
         method: "POST",
-        body: { department_id: departmentId },
+        body: departmentId ? { department_id: departmentId } : {},
       });
       toast("Access approved. The user can set a password from Forgot password on the login page.");
     } else {
@@ -1396,30 +1641,12 @@ $("access-requests").addEventListener("click", async (event) => {
   }
 });
 
-$("programme-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const error = $("programme-err");
-  error.textContent = "";
-  const button = event.currentTarget.querySelector('button[type="submit"]');
-  button.disabled = true;
-  try {
-    await api("/departments", { method: "POST", body: { name: $("new-programme").value.trim() } });
-    departments = await api("/departments");
-    event.currentTarget.reset();
-    fillSelects();
-    toast("Department added");
-  } catch (ex) {
-    error.textContent = ex.message;
-  } finally {
-    button.disabled = false;
-  }
-});
 $("route-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const error = $("route-err");
   error.textContent = "";
   const managerId = Number($("route-manager").value);
-  if (!managerId) { error.textContent = "Choose a department handler."; return; }
+  if (!managerId) { error.textContent = "Choose a Ticket Admin."; return; }
   try {
     await api("/routing", {
       method: "PUT",
@@ -1457,9 +1684,9 @@ $("users").addEventListener("change", async (e) => {
   const field = sel.dataset.field, uid = Number(sel.closest("tr").dataset.uid);
   if (field === "department_id" && !sel.value) { loadUsers(); return; }
   try {
-    const value = field === "is_active"
+    const value = field === "is_active" || field === "manager_available"
       ? sel.checked
-      : field === "role" || field === "employee_id" || field === "designation"
+      : field === "access_role" || field === "employee_id" || field === "designation"
         ? sel.value
         : Number(sel.value);
     await api("/users/" + uid, { method: "PATCH", body: { [field]: value } });

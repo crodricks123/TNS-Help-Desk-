@@ -115,7 +115,7 @@ def notify_new_issue(issue: dict, admin_emails: list[str], department_head_email
         f"Designation: {issue.get('designation') or 'Not provided'}\n"
         f"Employee email: {issue.get('employee_email') or issue.get('raised_by_email', '')}\n\n"
         f"Ticket code: {issue['ref']}\n"
-        f"Assigned Ticket Admin: {issue.get('assigned_manager') or 'Not assigned'}\n"
+        f"Assigned {issue.get('assigned_manager_role_label') or 'Ticket Admin'}: {issue.get('assigned_manager') or 'Not assigned'}\n"
         f"Title: {issue['title']}\n"
         f"Ticket type: {'Service request' if issue.get('ticket_type') == 'service_request' else 'Incident'}\n"
         f"Problem category: {issue['category']}\n"

@@ -12,7 +12,6 @@ import threading
 from locust import HttpUser, between, task
 from locust.exception import StopUser
 
-
 _account_lock = threading.Lock()
 _account_counter = itertools.count()
 

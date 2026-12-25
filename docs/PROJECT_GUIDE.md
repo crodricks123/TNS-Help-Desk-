@@ -14,21 +14,21 @@ Use the current organization workflow in [BRD.md](BRD.md) as the product baselin
 | `app/auth.py`, `app/api/authentication.py`, `app/passwords.py` | Sessions, role enforcement, password hashing and one-time reset links. |
 | `app/models.py`, `app/db.py` | PostgreSQL/SQLite persistence, indexes and forward schema migration. |
 | `app/priority.py`, `app/sla.py`, `app/api/common.py` | Priority assessment, deadline calculations and fair department-scoped assignment. |
-| `app/worker.py`, `app/workflow.py`, `app/sheets_sync.py` | Durable ticket notifications, lifecycle jobs and optional Sheets reporting. |
+| `app/worker.py`, `app/workflow.py` | Durable ticket notifications and lifecycle jobs. |
 | `app/static/index.html`, `app/static/js/app.js` | Responsive role-aware workspace and ticket operations. |
 
 ## Local setup
 
 Use Python 3.12, install `requirements.txt`, then run `run-local.bat`. Open `http://127.0.0.1:8000/login.html`. The local launcher provisions local-only test accounts. Do not enable `SEED_LOCAL_TEST_ACCOUNTS` in a deployed environment. For a fresh production database, create the first System Admin from a trusted terminal with `python -m app.bootstrap_admin`.
 
-Configure Google Workspace SMTP values to deliver password-reset links and ticket notifications. PostgreSQL is the primary record in production; Google Sheets is an optional reporting adapter.
+Configure Google Workspace SMTP values to deliver password-reset links and ticket notifications. PostgreSQL stores application, ticket and reporting data.
 
 ## System Admin operations
 
-- Approve Employee, Department Head and Director account requests; assign department-bound roles to the right department.
-- Activate Department Handlers; set the correct department, category skills, availability and open-ticket capacity.
+- Approve account requests; assign each user the correct role and department.
+- Activate Ticket Admins; set the correct department, category skills, availability and open-ticket capacity.
 - Add department/category routes and a default route for each department. Automatic assignment never falls back to another department.
-- Review unassigned exceptions, SLA pressure, priority order, queue activity, reports and notification health. System Admins receive ticket notifications; Department Heads receive their department notices.
+- Review unassigned exceptions, SLA pressure, priority order, queue activity, reports and notification health. System Admins receive ticket notifications; Managers receive notices for their department.
 - Administer ticket types, categories and department choices. Do not use historical programme names as new employee departments.
 
 ## Before production

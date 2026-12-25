@@ -1,7 +1,15 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -9,7 +17,7 @@ from .db import Base
 
 def utcnow() -> datetime:
     """Naive UTC timestamp, stored the same way on SQLite and PostgreSQL."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def generate_ticket_code() -> str:
@@ -257,54 +265,6 @@ class CategoryAgentRoute(Base):
     category: Mapped[str] = mapped_column(String(40), index=True)
     manager_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     manager: Mapped[User] = relationship(lazy="joined")
-
-
-class SheetSyncJob(Base):
-    """Transactional outbox job for one ticket in one reporting worksheet."""
-
-    __tablename__ = "sheet_sync_jobs"
-    __table_args__ = (
-        UniqueConstraint("issue_id", "target_sheet", name="uq_sheet_sync_issue_target"),
-        Index("ix_sheet_sync_ready", "status", "next_attempt_at"),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    issue_id: Mapped[int] = mapped_column(ForeignKey("issues.id"), index=True)
-    target_sheet: Mapped[str] = mapped_column(String(80))
-    status: Mapped[str] = mapped_column(String(20), default="pending")
-    version: Mapped[int] = mapped_column(default=1)
-    synced_version: Mapped[int] = mapped_column(default=0)
-    attempt_count: Mapped[int] = mapped_column(default=0)
-    next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
-    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    lease_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    last_error: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-    issue: Mapped[Issue] = relationship()
-
-
-class SheetSyncAttempt(Base):
-    """Durable sync log entry; copied to Google Sheets when the API is available."""
-
-    __tablename__ = "sheet_sync_attempts"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    sync_id: Mapped[str] = mapped_column(String(32), unique=True, index=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("sheet_sync_jobs.id"), index=True)
-    ticket_code: Mapped[str] = mapped_column(String(16))
-    programme: Mapped[str] = mapped_column(String(80))
-    operation: Mapped[str] = mapped_column(String(16), default="UPSERT")
-    target_sheet: Mapped[str] = mapped_column(String(80))
-    attempt_number: Mapped[int] = mapped_column()
-    attempted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    status: Mapped[str] = mapped_column(String(16), default="PENDING")
-    error_message: Mapped[str] = mapped_column(Text, default="")
-    sheet_logged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
-
-    job: Mapped[SheetSyncJob] = relationship()
 
 
 class NotificationJob(Base):

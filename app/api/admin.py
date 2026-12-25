@@ -1,25 +1,36 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 import json
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import notifier
-from ..auth import get_current_user, require_admin
 from ..audit import record_audit
+from ..auth import get_current_user, require_admin
 from ..config import STATUSES, settings
 from ..db import get_db
-from ..models import AccessRequest, AuditEvent, CategoryAgentRoute, CategoryManagerRoute, Department, Issue, NotificationJob, SheetSyncJob, User, utcnow
+from ..models import (
+    AccessRequest,
+    AuditEvent,
+    CategoryAgentRoute,
+    CategoryManagerRoute,
+    Department,
+    Issue,
+    NotificationJob,
+    User,
+    utcnow,
+)
+from ..permissions import ROLE_LABELS, has_capability
+from ..reporting import REPORTS, build_report, csv_bytes, pdf_bytes, xlsx_bytes
 from ..schemas import AccessRequestApproval, AccessRequestCreate, UserUpdate
-from ..sheets_sync import retry_attention_jobs, sheets_configured
 from ..sla import sla_summary
-from ..reporting import REPORTS, REPORT_LABELS, build_report, csv_bytes, xlsx_bytes
-from .common import admin_recipients, iso, user_dict
+from .common import admin_recipients, ensure_employee_id_available, iso, user_dict
 
 router = APIRouter(tags=["Administration"])
 
 
 def _require_report_role(user: User) -> None:
-    if user.role not in {"admin", "supervisor", "director"}:
+    if not has_capability(user.role, "reports.view"):
         raise HTTPException(status_code=403, detail="Reports are available to System Admins, Managers, and Directors.")
 
 
@@ -31,9 +42,9 @@ def _report_filters(status, department_id, assigned_manager_id, category, priori
 
 
 def _scope_report_filters(filters: dict, user: User) -> dict:
-    if user.role == "supervisor":
+    if not has_capability(user.role, "reports.view_organization"):
         if user.department_id is None:
-            raise HTTPException(status_code=403, detail="A Department Head account must be assigned a department to view reports.")
+            raise HTTPException(status_code=403, detail="A Manager account must be assigned a department to view reports.")
         filters["department_id"] = user.department_id
     return filters
 
@@ -50,7 +61,7 @@ def operational_reports(
     filters = _scope_report_filters(_report_filters(status, department_id, assigned_manager_id, category, priority, owner_state, sla_state, q), user)
     try:
         return build_report(db, period=period, start_date=start_date, end_date=end_date,
-                            filters=filters, include_integrations=user.role == "admin")
+                            filters=filters)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -66,17 +77,33 @@ def export_operational_report_csv(
     _require_report_role(user)
     if report not in REPORTS:
         raise HTTPException(status_code=422, detail="Choose a valid report.")
-    if report == "integrations" and user.role != "admin":
-        raise HTTPException(status_code=403, detail="Integration status is restricted to System Admins.")
     filters = _scope_report_filters(_report_filters(status, department_id, assigned_manager_id, category, priority, owner_state, sla_state, q), user)
     try:
-        result = build_report(db, period=period, start_date=start_date, end_date=end_date, filters=filters,
-                              include_integrations=report == "integrations")
+        result = build_report(db, period=period, start_date=start_date, end_date=end_date, filters=filters)
         content = csv_bytes(result, report)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return Response(content=content, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="tns-{report}-{period}.csv"', "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/reports/export.pdf")
+def export_operational_report_pdf(
+    period: str = "this_week", start_date: str | None = None, end_date: str | None = None,
+    status: str = "all", department_id: int | None = None, assigned_manager_id: int | None = None,
+    category: str | None = None, priority: str | None = None, owner_state: str | None = None,
+    sla_state: str | None = None, q: str = Query(default="", max_length=100),
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    _require_report_role(user)
+    filters = _scope_report_filters(_report_filters(status, department_id, assigned_manager_id, category, priority, owner_state, sla_state, q), user)
+    try:
+        result = build_report(db, period=period, start_date=start_date, end_date=end_date, filters=filters)
+        content = pdf_bytes(result)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(content=content, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="tns-help-desk-{period}.pdf"', "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/reports/export.xlsx")
@@ -90,9 +117,8 @@ def export_operational_report_xlsx(
     _require_report_role(user)
     filters = _scope_report_filters(_report_filters(status, department_id, assigned_manager_id, category, priority, owner_state, sla_state, q), user)
     try:
-        result = build_report(db, period=period, start_date=start_date, end_date=end_date, filters=filters,
-                              include_integrations=user.role == "admin")
-        content = xlsx_bytes(result, include_integrations=user.role == "admin")
+        result = build_report(db, period=period, start_date=start_date, end_date=end_date, filters=filters)
+        content = xlsx_bytes(result)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return Response(content=content,
@@ -125,7 +151,11 @@ def summary(admin: User = Depends(require_admin), db: Session = Depends(get_db))
         })
         category_sla["tickets"] += 1
         per_priority[issue.priority] = per_priority.get(issue.priority, 0) + 1
-        manager_name = issue.assigned_manager.name if issue.assigned_manager else "Unassigned"
+        manager_name = (
+            f"{issue.assigned_manager.name} ({ROLE_LABELS[issue.assigned_manager.role]})"
+            if issue.assigned_manager and issue.assigned_manager.role == "admin"
+            else issue.assigned_manager.name if issue.assigned_manager else "Unassigned"
+        )
         per_manager[manager_name] = per_manager.get(manager_name, 0) + 1
         sla = sla_summary(issue)
         if issue.status in {"resolved", "closed"}:
@@ -193,55 +223,6 @@ def summary(admin: User = Depends(require_admin), db: Session = Depends(get_db))
             issue.priority != issue.priority_reported for issue in issues
         ),
     }
-
-
-@router.get("/integrations/sheets/status")
-def sheets_sync_status(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    jobs = list(
-        db.scalars(
-            select(SheetSyncJob)
-            .where(SheetSyncJob.status.in_(("pending", "processing", "needs_attention")))
-            .order_by(SheetSyncJob.updated_at.desc())
-            .limit(100)
-        )
-    )
-    counts = {
-        status: db.scalar(select(func.count()).select_from(SheetSyncJob).where(SheetSyncJob.status == status)) or 0
-        for status in ("pending", "processing", "synced", "needs_attention")
-    }
-    return {
-        "enabled": sheets_configured(),
-        "provider": (
-            "apps_script"
-            if settings.google_sheets_apps_script_url and settings.google_sheets_apps_script_token
-            else "service_account"
-            if settings.google_sheets_service_account_file or settings.google_sheets_service_account_json
-            else None
-        ),
-        "spreadsheet_configured": bool(settings.google_sheets_spreadsheet_id),
-        "counts": counts,
-        "jobs": [
-            {
-                "ticket_id": job.issue.ticket_code,
-                "department": job.issue.department.name,
-                "target_sheet": job.target_sheet,
-                "status": job.status,
-                "attempt_count": job.attempt_count,
-                "next_attempt_at": iso(job.next_attempt_at),
-                "last_error": job.last_error,
-            }
-            for job in jobs
-        ],
-    }
-
-
-@router.post("/integrations/sheets/retry")
-def retry_sheet_sync(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    requeued = retry_attention_jobs(db)
-    if requeued:
-        record_audit(db, admin, "sheets.requeued", "sheet_sync_job", "multiple", {"count": requeued})
-        db.commit()
-    return {"requeued": requeued}
 
 
 @router.get("/integrations/notifications/status")
@@ -314,11 +295,6 @@ def create_access_request(
     domain = settings.allowed_email_domain
     if domain and not email.endswith("@" + domain):
         raise HTTPException(status_code=403, detail=f"Only @{domain} accounts can request Issue Desk access.")
-    if body.requested_department:
-        department = db.scalar(select(Department).where(Department.name.ilike(body.requested_department)))
-        if department is None or not department.is_programme:
-            raise HTTPException(status_code=422, detail="Choose an active organization department from the list.")
-
     exists = db.scalar(select(User.id).where(User.email == email))
     pending = db.scalar(
         select(AccessRequest.id).where(
@@ -333,7 +309,7 @@ def create_access_request(
             employee_id=body.employee_id.strip(),
             designation=body.designation.strip(),
             requested_role=body.requested_role,
-            requested_department=body.requested_department.strip(),
+            requested_department="",
             message=body.message.strip(),
         )
         db.add(request)
@@ -366,14 +342,19 @@ def approve_access_request(
     if request is None or request.status != "pending":
         raise HTTPException(status_code=404, detail="Pending access request not found.")
     department = db.get(Department, body.department_id) if body.department_id else None
-    if request.requested_role in {"employee", "manager", "supervisor"} and department is None:
+    if body.department_id is None:
         raise HTTPException(status_code=400, detail="Choose a department before approving this account.")
-    if body.department_id and department is None:
+    if department is None:
         raise HTTPException(status_code=404, detail="That department does not exist.")
-    if department and not department.is_programme:
+    if not department.is_programme:
         raise HTTPException(status_code=400, detail="Select an active organization department.")
 
     user = db.scalar(select(User).where(User.email == request.email))
+    ensure_employee_id_available(
+        db,
+        request.employee_id or "",
+        exclude_user_id=user.id if user is not None else None,
+    )
     if user is None:
         user = User(
             email=request.email,
@@ -381,7 +362,7 @@ def approve_access_request(
             employee_id=request.employee_id or "",
             designation=request.designation or "",
             role=request.requested_role,
-            department_id=department.id if department else None,
+            department_id=department.id,
             is_active=True,
         )
         db.add(user)
@@ -392,13 +373,13 @@ def approve_access_request(
         user.employee_id = request.employee_id or ""
         user.designation = request.designation or ""
         user.role = request.requested_role
-        user.department_id = department.id if department else None
+        user.department_id = department.id
         user.is_active = True
     db.flush()
     request.status = "approved"
     record_audit(db, admin, "access.approved", "access_request", request.id, {
         "role": request.requested_role,
-        "programme": department.name if department else None,
+        "department": department.name,
         "user_id": user.id,
     })
     db.commit()
@@ -440,9 +421,12 @@ def update_user(user_id: int, body: UserUpdate, admin: User = Depends(require_ad
         "manager_capacity": target.manager_capacity,
         "manager_skills": target.manager_skills,
     }
-    if body.role is not None and target.id == admin.id and body.role != "admin":
+    requested_access_role = body.access_role if body.access_role is not None else body.role
+    if requested_access_role is not None and target.id == admin.id and requested_access_role != "admin":
         raise HTTPException(status_code=400, detail="You cannot remove your own admin role.")
-    new_role = body.role if body.role is not None else target.role
+    if body.employee_id is not None:
+        ensure_employee_id_available(db, body.employee_id, exclude_user_id=target.id)
+    new_role = requested_access_role if requested_access_role is not None else target.role
     new_department_id = body.department_id if body.department_id is not None else target.department_id
     if body.department_id is not None:
         department = db.get(Department, body.department_id)

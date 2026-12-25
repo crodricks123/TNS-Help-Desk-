@@ -2,15 +2,15 @@
 
 ## Department-first assignment
 
-The affected department is both ticket context and the routing boundary. Automatic assignment checks exact department/category routes, then the department default, then available and eligible handlers in the same department. No automatic cross-department fallback occurs. Candidates are skipped when inactive, unavailable, or already at capacity. Department Heads can reassign within their department; Directors and System Admins can reassign across the organization while keeping the handler in the ticket's department. Every manual ownership change needs a reason; bulk reassignment applies the same target and reason to each selected ticket.
+The affected department is both ticket context and the routing boundary. Automatic assignment checks exact department/category routes, then the department default, then available and eligible Ticket Admins in the same department. No automatic cross-department fallback occurs. Candidates are skipped when inactive, unavailable, or already at capacity. Managers can reassign within their department; Directors and System Admins can reassign across the organization while keeping the Ticket Admin in the ticket's department. Every manual ownership change needs a reason; bulk reassignment applies the same target and reason to each selected ticket.
 
-For PostgreSQL, reassignment locks the destination Department Handler row before checking capacity. History, audit event, in-app notice, and external notification outbox record are committed with the ownership update. SQLite is supported for local development; SQLite does not provide equivalent row-level locking, so verify concurrent capacity behavior on the PostgreSQL staging database before production.
+For PostgreSQL, reassignment locks the destination Ticket Admin row before checking capacity. History, audit event, in-app notice, and external notification outbox record are committed with the ownership update. SQLite is supported for local development; SQLite does not provide equivalent row-level locking, so verify concurrent capacity behavior on the PostgreSQL staging database before production.
 
 ## Reports and exports
 
-Reports are available to System Admin, Department Head and Director roles. Department Head results are scoped to their assigned department. Integration status and its export are System Admin-only, following the approved interpretation recorded in `docs/STEP0_REVIEW.md`. The workbook is vendor research and does not add requirements. Week boundaries are Monday through Sunday, and report dates use Asia/Calcutta. Current SLA targets remain provisional.
+Reports are available to System Admin, Manager and Director roles. Manager results are scoped to their assigned department. The workbook is vendor research and does not add requirements. Week boundaries are Monday through Sunday, and report dates use Asia/Calcutta. Current SLA targets remain provisional.
 
-CSV and XLSX exports escape spreadsheet formula prefixes and encode data as text. Operational reports include the selected date/filter cohort, workload/capacity, reassignment history, deadline state and, for System Admin, integration outbox counts. Reports are read-only. Sheets remains a reporting copy, and PostgreSQL remains authoritative.
+CSV exports escape spreadsheet formula prefixes and encode data as text. PDF and CSV operational reports include the selected date/filter cohort, workload/capacity, reassignment history and deadline state. Reports are read-only and generated from PostgreSQL. The weekly dashboard wrap-up shows resolved ticket counts by Ticket Admin and appears on Monday after the previous reporting week.
 
 ## Database initialization and rollback
 

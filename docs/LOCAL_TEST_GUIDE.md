@@ -1,61 +1,55 @@
 # Local test guide
 
-Use this guide to sign in and walk through the TNS Help Desk roles. The local test accounts are for development only. They have known passwords and must never be enabled on a client/production deployment.
+Use this guide to sign in and walk through the TNS Help Desk roles. The default local setup uses generated credentials in `issuedesk-fresh.db`; save the credentials printed by the provisioning command. The canned sample accounts below are optional and must not be enabled in production.
 
-## Start with password login
+## Start the app
 
-Open a new PowerShell terminal at the repository root:
+Open PowerShell at the repository root:
 
 ```powershell
-cd "C:\Users\Admin\Downloads\issue-desk-azure (1)\issue-desk-azure"
-$env:DATABASE_URL = "sqlite:///./issuedesk-local-test.db"
+$env:DATABASE_URL = "sqlite:///./issuedesk-fresh.db"
+.\.venv\Scripts\python.exe scripts\provision_fresh_local_accounts.py
 .\run-local.bat
 ```
 
-This uses the project's `.venv\Scripts\python.exe`, sets password authentication, seeds the test accounts and keeps the test data in `issuedesk-local-test.db`. It does not need the Windows `python` command, Google SMTP, or a cloud database. Keep the terminal open while using the app. Open <http://127.0.0.1:8000/login.html>. Press **Ctrl+C** in that terminal to stop it.
+This provisions a fresh account for each role, enables password authentication, and stores app data in `issuedesk-fresh.db`. The provisioning command refuses to overwrite an existing database or users. Keep the terminal open and visit <http://127.0.0.1:8000/login.html>. Press **Ctrl+C** in that terminal to stop the app. If another server already owns port 8000, stop it in its terminal before restarting.
 
-If the launcher says a server is already running with another auth mode, switch to that server's terminal and press **Ctrl+C**, then run the command above again. A server started with `AUTH_MODE=dev` will not accept the email/password login form. For local client-style review, use this guide's password launcher.
+## Test accounts
 
-## Test logins
-
-| Role | Email | Password | Start here |
+| Role | Employee ID | Email | Password variable |
 |---|---|---|---|
-| System Admin | `admin@example.org` | `Admin1234567` | Reports & overview; System administration |
-| Employee — Finance | `employee.finance@example.org` | `FinanceEmployee123` | Finance requester workflow |
-| Employee — Admin | `employee.admin@example.org` | `EmployeeAdmin123` | Admin requester workflow |
-| Employee — Procurement | `employee.procurement@example.org` | `EmployeeProcure123` | Procurement requester workflow |
-| Employee — HR | `employee.hr@example.org` | `EmployeeHR123456` | HR requester workflow |
-| Employee — Facilities | `employee.facilities@example.org` | `EmployeeFacilities123` | Facilities requester workflow |
-| Department Handler — Finance | `manager.test@example.org` | `TicketAdmin123` | Finance tickets |
-| Department Handler — Admin | `ticket.admin.admin@example.org` | `AdminDept123456` | Admin department tickets |
-| Department Handler — Procurement | `ticket.admin.procurement@example.org` | `Procurement123` | Procurement tickets |
-| Department Handler — HR | `ticket.admin.hr@example.org` | `HRAdmin123456` | HR tickets |
-| Department Handler — Facilities | `ticket.admin.facilities@example.org` | `Facilities123` | Facilities tickets |
-| Department Head (Finance) | `supervisor.test@example.org` | `Manager123456` | Finance department queue; reassign with a reason |
-| Director | `director.test@example.org` | `Director123456` | Organization ticket queue; oversight and reassignment |
+| Employee | TNS-E-001 | `employee.finance@example.org` | `LOCAL_TEST_EMPLOYEE_PASSWORD` |
+| Employee | TNS-E-002 | `employee.admin@example.org` | `LOCAL_TEST_EMPLOYEE_2_PASSWORD` |
+| Employee | TNS-E-003 | `employee.procurement@example.org` | `LOCAL_TEST_EMPLOYEE_3_PASSWORD` |
+| Employee | TNS-E-004 | `employee.hr@example.org` | `LOCAL_TEST_EMPLOYEE_4_PASSWORD` |
+| Employee | TNS-E-005 | `employee.facilities@example.org` | `LOCAL_TEST_EMPLOYEE_5_PASSWORD` |
+| Ticket Admin | TNS-TA-001 | `manager.test@example.org` | `LOCAL_TEST_TICKET_ADMIN_PASSWORD` |
+| Ticket Admin | TNS-TA-002 | `ticket.admin.admin@example.org` | `LOCAL_TEST_TICKET_ADMIN_2_PASSWORD` |
+| Ticket Admin | TNS-TA-003 | `ticket.admin.procurement@example.org` | `LOCAL_TEST_TICKET_ADMIN_3_PASSWORD` |
+| Manager | TNS-MGR-001 | `supervisor.test@example.org` | `LOCAL_TEST_MANAGER_PASSWORD` |
+| Manager | TNS-MGR-002 | `supervisor.admin@example.org` | `LOCAL_TEST_HEAD_ADMIN_PASSWORD` |
+| Manager | TNS-MGR-003 | `supervisor.procurement@example.org` | `LOCAL_TEST_HEAD_PROCUREMENT_PASSWORD` |
+| Director | TNS-DIR-001 | `director.test@example.org` | `LOCAL_TEST_DIRECTOR_PASSWORD` |
+| Director | TNS-DIR-002 | `director.2@example.org` | `LOCAL_TEST_DIRECTOR_2_PASSWORD` |
+| System Admin | TNS-SA-001 | `admin@example.org` | `LOCAL_TEST_ADMIN_PASSWORD` |
 
-The five Department Handler accounts are seeded with one handler per department, a default route, capacity and availability. The five Employee accounts let you test profile-bound department context across all five departments. In local test seeding, the email suffix (`.finance`, `.admin`, `.procurement`, `.hr` or `.facilities`) is looked up against the department table and saved to the employee profile; the seeded employee ID also includes that department. At sign-in, the app reads the saved profile department. In production, assign department from the approved employee profile/ID rather than inferring it from an email address. Passwords are installed when each account is first created and resets persist across app restarts. To restore initial credentials, create a fresh local test database. Department/category route, availability, workload and capacity guide assignment within the affected department; no eligible handler leaves a visible unassigned ticket for System Admin or Department Head reassignment.
+These optional accounts are created only when `SEED_LOCAL_TEST_ACCOUNTS=1` is set before launching. Copy `.env.example` to `.env` and set your own values for the listed password variables; the seed requires them to create accounts and preserves existing passwords. Never commit `.env` or enable this seed in production. Details and department mapping are in [Local test accounts](LOCAL_TEST_ACCOUNTS.md).
 
-## Local password reset email
+## Walkthrough
 
-Copy `.env.example` to `.env`, then start Mailpit in a separate terminal with `docker run --name issuedesk-mailpit --rm -p 1025:1025 -p 8025:8025 axllent/mailpit` and open <http://localhost:8025>. Request **Forgot password?** on the login page and open the reset message there. The link expires after 30 minutes and is single-use. Saving a new password writes its hash to the selected database and revokes that account's active sessions.
+1. **Employee:** sign in with Employee ID or email, create an incident and a service request, search Help, and follow ticket updates. Employee ID identifies the requester. The approved department is retained internally for routing and is not shown in the employee workspace.
+2. **Ticket Admin:** view the organization queue; investigate assigned work, review priority and SLA cues, add a public reply or internal note, attach supported files, and record resolution before marking the ticket Resolved.
+3. **Manager:** view the organization queue, manage lifecycle and attachment access for tickets they raised or tickets in their department, and reassign within their department with a reason. **Director:** monitor organization tickets, manage lifecycle and attachments across departments, and perform oversight reassignment.
+4. **System Admin:** review the overall queue and reports, manage account requests and configure routing/availability. Test the unassigned-queue flow when no eligible Ticket Admin exists. Every role has a profile-scoped dashboard: Employee (own tickets), Ticket Admin (assigned tickets), Manager (department tickets), and Director/System Admin (organization tickets). Every role can start and reopen eligible tickets. A successful resolution requires a note and immediately marks the ticket Resolved and Closed; reopening is allowed only within three days of that resolution/closure. Attachment access remains limited to workflow participants, and requester details remain filtered according to role.
+5. **Reports:** filter by dates and ticket properties, export CSV/PDF, and review the weekly resolved-ticket totals by Ticket Admin shown to management roles.
 
-## Suggested feature walkthrough
-
-1. **Employee:** submit both an Incident and a Service Request. The employee ID, name, designation, email and department come from the signed-in profile. Search Help articles first, then use Ticket queue to follow submissions.
-2. **Department Handler:** open assigned work, change status/priority, add a public reply, an internal note and a supported attachment. Internal notes should not appear in the Employee view.
-3. **Department Head:** sign in as the Finance head, raise a ticket as an employee, review Finance tickets and reassign only within Finance. **Director:** track all departments and reassign within the ticket department. Neither role edits ticket work or another requester's conversation.
-4. **System Admin:** review queue, reports and access requests; inspect department/category routing and CAPR mode; enable/disable Department Handler availability to see the unassigned path.
-5. **Public pages:** review product overview, help search, access request, forgot password, Terms and Privacy. Help and legal content remains marked as draft where client review is needed.
-6. **Reports and exports:** use the report page to select weekly, monthly or custom periods and filter by department, category, priority, status, Department Handler, ownership state, deadline state and search. Compare reported raised-ticket totals with the filtered queue. Export the report CSVs and workbook; test formula-like text using a staging ticket. Integration status is visible only to System Admins.
-
-For the detailed requirement-by-requirement procedure, expected outcomes and evidence fields, use [Acceptance test cases](ACCEPTANCE_TESTS.md). To run the automated API and role checks from the repository root:
+For requirement-by-requirement procedures and expected outcomes, use [Acceptance test cases](ACCEPTANCE_TESTS.md). To run the automated checks from the repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
 ```
 
-Google Chat, Sheets sync and optional AI require approved staging credentials/configuration. Local password reset email uses Mailpit as described above. Current SLA numbers are provisional and are not a client commitment. Items in the acceptance plan and client handoff require review before client approval.
+Local password reset email can be tested with Mailpit. See [`.env.example`](../.env.example) for configuration. Google Chat and optional AI require approved staging configuration. SLA timings remain provisional.
 
 ## Schema rollout note
 

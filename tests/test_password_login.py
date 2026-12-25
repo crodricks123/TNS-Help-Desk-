@@ -1,6 +1,8 @@
 """End-to-end email/password login contract used by run-local.bat."""
-from sqlalchemy import select
 from urllib.parse import parse_qs, urlparse
+
+import pytest
+from sqlalchemy import select
 
 from app import seed as seed_module
 from app.api import authentication
@@ -18,7 +20,7 @@ def test_password_login_rate_limits_repeated_failures(client, monkeypatch):
             "email": "unknown@example.org", "password": "incorrect",
         })
         assert response.status_code == 401
-        assert response.json()["detail"] == "Email or password is incorrect."
+        assert response.json()["detail"] == "Employee ID, email or password is incorrect."
 
     limited = client.post("/api/auth/login", json={
         "email": "unknown@example.org", "password": "incorrect",
@@ -52,6 +54,12 @@ def test_password_login_opens_each_seeded_role_workspace(client, monkeypatch):
 
     assert client.get("/login.html").status_code == 200
     assert client.get("/js/login.js").status_code == 200
+    by_employee_id = client.post("/api/auth/login", json={
+        "email": "test-001", "password": "LocalTest12345",
+    })
+    assert by_employee_id.status_code == 200, by_employee_id.text
+    assert client.get("/api/me").json()["role"] == "employee"
+    assert client.post("/api/auth/logout").status_code == 200
     for email, _name, role in accounts:
         wrong = client.post("/api/auth/login", json={"email": email, "password": "incorrect"})
         assert wrong.status_code == 401
@@ -65,17 +73,67 @@ def test_password_login_opens_each_seeded_role_workspace(client, monkeypatch):
         assert signed_out.status_code == 200
 
 
+def test_seeded_demo_accounts_have_distinct_employee_ids(client):
+    with SessionLocal() as db:
+        emails = [email for email, _name, _role, _department in seed_module.DEMO_USERS]
+        employee_ids = list(db.scalars(select(User.employee_id).where(User.email.in_(emails))))
+    assert len(employee_ids) == len(set(employee_ids))
+    with SessionLocal() as db:
+        employee = db.scalar(select(User).where(User.email == "employee@example.org"))
+        assert employee.designation == "Employee"
+
+
+def test_employee_id_login_rejects_ambiguous_duplicate_ids(client, monkeypatch):
+    monkeypatch.setattr(settings, "auth_mode", "password")
+    with SessionLocal() as db:
+        finance = db.scalar(select(Department).where(Department.name == "Finance"))
+        password_hash = hash_password("LocalTest12345")
+        for email in ("duplicate-one@example.org", "duplicate-two@example.org"):
+            db.add(User(
+                email=email, name=email, role="employee", department_id=finance.id,
+                employee_id="DUPLICATE-42", password_hash=password_hash,
+            ))
+        db.commit()
+    response = client.post("/api/auth/login", json={
+        "email": "duplicate-42", "password": "LocalTest12345",
+    })
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Employee ID, email or password is incorrect."
+
+
 def test_local_test_account_seed_preserves_password_reset(client, monkeypatch):
     monkeypatch.setattr(settings, "seed_local_test_accounts", True)
-    monkeypatch.setenv("LOCAL_TEST_ADMIN_EMAIL", "admin@example.org")
-    monkeypatch.setenv("LOCAL_TEST_ADMIN_PASSWORD", "Admin1234567")
-    for key, value in {
+    account_settings = {
+        "LOCAL_TEST_ADMIN_EMAIL": "admin@example.org",
         "LOCAL_TEST_EMPLOYEE_EMAIL": "employee.finance@example.org",
         "LOCAL_TEST_EMPLOYEE_2_EMAIL": "employee.admin@example.org",
         "LOCAL_TEST_EMPLOYEE_3_EMAIL": "employee.procurement@example.org",
         "LOCAL_TEST_EMPLOYEE_4_EMAIL": "employee.hr@example.org",
         "LOCAL_TEST_EMPLOYEE_5_EMAIL": "employee.facilities@example.org",
-    }.items():
+        "LOCAL_TEST_TICKET_ADMIN_EMAIL": "manager.test@example.org",
+        "LOCAL_TEST_TICKET_ADMIN_2_EMAIL": "ticket.admin.admin@example.org",
+        "LOCAL_TEST_TICKET_ADMIN_3_EMAIL": "ticket.admin.procurement@example.org",
+        "LOCAL_TEST_MANAGER_EMAIL": "supervisor.test@example.org",
+        "LOCAL_TEST_HEAD_ADMIN_EMAIL": "supervisor.admin@example.org",
+        "LOCAL_TEST_HEAD_PROCUREMENT_EMAIL": "supervisor.procurement@example.org",
+        "LOCAL_TEST_DIRECTOR_EMAIL": "director.test@example.org",
+        "LOCAL_TEST_DIRECTOR_2_EMAIL": "director.2@example.org",
+        "LOCAL_TEST_ADMIN_PASSWORD": "test-only-password",
+        "LOCAL_TEST_EMPLOYEE_PASSWORD": "test-only-password",
+        "LOCAL_TEST_EMPLOYEE_2_PASSWORD": "test-only-password",
+        "LOCAL_TEST_EMPLOYEE_3_PASSWORD": "test-only-password",
+        "LOCAL_TEST_EMPLOYEE_4_PASSWORD": "test-only-password",
+        "LOCAL_TEST_EMPLOYEE_5_PASSWORD": "test-only-password",
+        "LOCAL_TEST_TICKET_ADMIN_PASSWORD": "test-only-password",
+        "LOCAL_TEST_TICKET_ADMIN_2_PASSWORD": "test-only-password",
+        "LOCAL_TEST_TICKET_ADMIN_3_PASSWORD": "test-only-password",
+        "LOCAL_TEST_MANAGER_PASSWORD": "test-only-password",
+        "LOCAL_TEST_HEAD_ADMIN_PASSWORD": "test-only-password",
+        "LOCAL_TEST_HEAD_PROCUREMENT_PASSWORD": "test-only-password",
+        "LOCAL_TEST_DIRECTOR_PASSWORD": "test-only-password",
+        "LOCAL_TEST_DIRECTOR_2_PASSWORD": "test-only-password",
+    }
+    for key, value in account_settings.items():
         monkeypatch.setenv(key, value)
     with SessionLocal() as db:
         seed_module._seed_local_test_accounts(db)
@@ -93,6 +151,14 @@ def test_local_test_account_seed_preserves_password_reset(client, monkeypatch):
         employees = list(db.scalars(select(User).where(User.email.in_(employee_emails))))
         assert len(employees) == 5
         assert {employee.department.name for employee in employees} == {"Admin", "Finance", "Procurement", "HR", "Facilities"}
+
+
+def test_local_test_account_seed_requires_explicit_passwords(client, monkeypatch):
+    monkeypatch.setattr(settings, "seed_local_test_accounts", True)
+    monkeypatch.delenv("LOCAL_TEST_EMPLOYEE_PASSWORD", raising=False)
+    with SessionLocal() as db:
+        with pytest.raises(RuntimeError, match="LOCAL_TEST_EMPLOYEE_PASSWORD must be set"):
+            seed_module._seed_local_test_accounts(db)
 
 
 def test_local_test_employee_email_tag_overrides_seed_fallback_department():

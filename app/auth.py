@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import get_db
 from .models import AuthSession, User, utcnow
+from .permissions import ROLE_CAPABILITIES, has_capability
 
 if settings.auth_mode == "dev" and os.getenv("WEBSITE_SITE_NAME"):
     # WEBSITE_SITE_NAME exists only on Azure App Service.
@@ -70,7 +71,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
         user = db.get(User, session.user_id)
         if user is None or not user.is_active:
             raise HTTPException(status_code=403, detail="Your help desk access is inactive. Contact an administrator.")
-        if user.role not in {"admin", "employee", "manager", "supervisor", "director"}:
+        if user.role not in ROLE_CAPABILITIES:
             raise HTTPException(status_code=403, detail="Your help desk role is invalid. Contact an administrator.")
         domain = settings.allowed_email_domain
         if domain and not user.email.endswith("@" + domain):
@@ -99,12 +100,12 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
         db.commit()
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Your help desk access is inactive. Contact an administrator.")
-    if user.role not in {"admin", "employee", "manager", "supervisor", "director"}:
+    if user.role not in ROLE_CAPABILITIES:
         raise HTTPException(status_code=403, detail="Your help desk role is invalid. Contact an administrator.")
     return user
 
 
 def require_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role != "admin":
+    if not has_capability(user.role, "system.manage"):
         raise HTTPException(status_code=403, detail="Only the admin can do this.")
     return user

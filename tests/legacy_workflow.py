@@ -2,10 +2,10 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
+from app import workflow
 from app.db import SessionLocal
 from app.models import Issue, IssueAutomationEvent, IssueReminder, utcnow
 from app.priority import classify_priority
-from app import workflow
 
 from .conftest import ADMIN, TRAINING, TRAINING_EMPLOYEE
 

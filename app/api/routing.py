@@ -2,11 +2,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import require_admin
 from ..audit import record_audit
-from ..db import get_db
-from ..models import CategoryAgentRoute, CategoryManagerRoute, Department, RuntimeSetting, SupportCategory, User
+from ..auth import require_admin
 from ..config import settings
+from ..db import get_db
+from ..models import (
+    CategoryAgentRoute,
+    CategoryManagerRoute,
+    Department,
+    RuntimeSetting,
+    SupportCategory,
+    User,
+)
 from ..schemas import CaprModeUpdate, CategoryAgentRouteUpdate, ManagerRouteUpdate
 
 router = APIRouter(tags=["Department routing"])
@@ -16,7 +23,7 @@ router = APIRouter(tags=["Department routing"])
 def get_capr_mode(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     del admin
     saved = db.get(RuntimeSetting, "capr_mode")
-    mode = saved.value if saved and saved.value in {"active", "observe"} else settings.capr_mode
+    mode = saved.value if saved and saved.value in {"sequential", "active", "observe"} else settings.capr_mode
     return {"mode": mode, "source": "database" if saved else "environment default"}
 
 

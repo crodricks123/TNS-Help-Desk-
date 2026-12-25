@@ -1,58 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
-  <title id="title">Organization-wide help desk ticket workflow</title>
-  <desc id="desc">Employees search help and raise incidents or service requests. The application routes tickets to available handlers in the affected department using category, workload, capacity and urgency. System Admins are notified on every ticket; Department Heads oversee their own department and Directors track across the organization. System Admins manage access and routing. Tickets move through a recorded lifecycle with SLA cues and optional reports.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-labelledby="title desc">
+  <title id="title">TNS Help Desk ticket workflow</title>
+  <desc id="desc">Account approval, sign-in, self-service, department-based Ticket Admin assignment, investigation, manager or director reassignment, resolution and closure.</desc>
   <defs>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#52647c"/></marker>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10z" fill="#25384b"/></marker>
     <style>
-      text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#172b4d}.title{font-size:34px;font-weight:700}.subtitle{font-size:17px;fill:#52647c}.node{fill:#fff;stroke:#cbd5e1;stroke-width:2}.blue{fill:#eff6ff;stroke:#3b82f6}.green{fill:#ecfdf5;stroke:#10b981}.purple{fill:#f5f3ff;stroke:#8b5cf6}.muted{fill:#f8fafc;stroke:#94a3b8;stroke-dasharray:7 5}.label{font-size:19px;font-weight:650}.small{font-size:15px;fill:#52647c}.edge{fill:none;stroke:#52647c;stroke-width:2.5;marker-end:url(#arrow)}.dashed{stroke-dasharray:7 5}
+      .box{fill:#fff1eb;stroke:#df7757;stroke-width:2}.decision{fill:#ffe5d7;stroke:#df7757;stroke-width:2}.end{fill:#ffb8a4;stroke:#df7757;stroke-width:2}
+      .link{fill:none;stroke:#25384b;stroke-width:2.5;marker-end:url(#arrow)}.label{font:600 15px system-ui,sans-serif;fill:#25384b}
+      .text{font:16px system-ui,sans-serif;fill:#162b40;text-anchor:middle}.small{font:14px system-ui,sans-serif;fill:#25384b}
     </style>
   </defs>
-  <rect width="1440" height="900" rx="24" fill="#f8fafc"/>
-  <text x="64" y="70" class="title">TNS Help Desk · Organization workflow</text>
-  <text x="64" y="102" class="subtitle">The affected department owns the routing boundary; priority determines queue order.</text>
-
-  <rect x="65" y="165" width="210" height="96" rx="16" class="node blue"/>
-  <text x="170" y="202" text-anchor="middle" class="label">Employee</text><text x="170" y="230" text-anchor="middle" class="small">Approved work account</text>
-  <path d="M275 213h48" class="edge"/>
-  <rect x="330" y="165" width="220" height="96" rx="16" class="node blue"/>
-  <text x="440" y="202" text-anchor="middle" class="label">Search help</text><text x="440" y="230" text-anchor="middle" class="small">Knowledge before ticket</text>
-  <path d="M550 213h48" class="edge"/>
-  <rect x="605" y="165" width="230" height="96" rx="16" class="node blue"/>
-  <text x="720" y="202" text-anchor="middle" class="label">Raise a ticket</text><text x="720" y="230" text-anchor="middle" class="small">Incident or Service Request</text>
-  <path d="M835 213h48" class="edge"/>
-  <rect x="890" y="165" width="230" height="96" rx="16" class="node"/>
-  <text x="1005" y="202" text-anchor="middle" class="label">Validate + classify</text><text x="1005" y="230" text-anchor="middle" class="small">Profile, department, category, urgency</text>
-  <path d="M1120 213h48" class="edge"/>
-  <rect x="1175" y="165" width="210" height="96" rx="16" class="node purple"/>
-  <text x="1280" y="202" text-anchor="middle" class="label">Route by department</text><text x="1280" y="230" text-anchor="middle" class="small">Affected department + category</text>
-
-  <path d="M1280 261v72h-105" class="edge"/>
-  <rect x="930" y="345" width="455" height="115" rx="18" class="node purple"/>
-  <text x="1157" y="385" text-anchor="middle" class="label">Fair, explainable assignment</text>
-  <text x="1157" y="416" text-anchor="middle" class="small">Availability · category skills · capacity · workload · SLA pressure · urgency</text>
-  <path d="M930 402h-75" class="edge"/>
-  <rect x="585" y="345" width="265" height="115" rx="18" class="node green"/>
-  <text x="717" y="385" text-anchor="middle" class="label">Save in PostgreSQL</text><text x="717" y="416" text-anchor="middle" class="small">Owner, reason, ticket, audit history</text>
-  <path d="M585 402h-65" class="edge"/>
-  <rect x="65" y="345" width="455" height="115" rx="18" class="node muted"/>
-  <text x="292" y="385" text-anchor="middle" class="label">No eligible owner?</text><text x="292" y="416" text-anchor="middle" class="small">Unassigned alert; System Admin or Head assigns in department</text>
-  <path d="M1000 460v25H292v-25" class="edge dashed"/>
-  <text x="650" y="478" class="small">No eligible owner</text>
-
-  <path d="M717 460v70h-300" class="edge"/>
-  <rect x="175" y="545" width="325" height="102" rx="16" class="node blue"/>
-  <text x="337" y="583" text-anchor="middle" class="label">Notify + show deadlines</text><text x="337" y="612" text-anchor="middle" class="small">Employee · System Admin · Ticket Admin</text>
-  <path d="M500 596h66" class="edge"/>
-  <rect x="575" y="545" width="390" height="102" rx="16" class="node purple"/>
-  <text x="770" y="583" text-anchor="middle" class="label">Ticket conversation</text><text x="770" y="612" text-anchor="middle" class="small">Public updates + restricted internal notes</text>
-  <path d="M965 596h66" class="edge"/>
-  <rect x="1040" y="545" width="345" height="102" rx="16" class="node green"/>
-  <text x="1212" y="583" text-anchor="middle" class="label">Ticket lifecycle</text><text x="1212" y="612" text-anchor="middle" class="small">New → In Progress → Waiting → Resolved → Closed</text>
-
-  <rect x="65" y="725" width="620" height="105" rx="16" class="node muted"/>
-  <text x="375" y="764" text-anchor="middle" class="label">System Admin and Department Head</text><text x="375" y="795" text-anchor="middle" class="small">Access · Departments · Categories · Routing · Assignment · Audit</text>
-  <path d="M100 725v-265" class="edge dashed"/>
-  <rect x="755" y="725" width="630" height="105" rx="16" class="node muted"/>
-  <text x="1070" y="764" text-anchor="middle" class="label">Ticket tracking visibility</text><text x="1070" y="795" text-anchor="middle" class="small">Email / Chat notifications · Google Sheets reporting · PostgreSQL stays authoritative</text>
-  <path d="M1212 647v50h-142v28" class="edge dashed"/>
+  <rect width="1200" height="900" fill="#fff"/>
+  <rect x="125" y="22" width="950" height="58" rx="14" fill="#172d48"/>
+  <text x="600" y="60" fill="#fff" text-anchor="middle" style="font:700 27px system-ui,sans-serif">TNS Help Desk — Ticket Management Workflow</text>
+  <g class="text">
+    <rect class="box" x="35" y="125" width="160" height="72" rx="12"/><text x="115" y="154"><tspan>Employee requests</tspan><tspan x="115" dy="21">account access</tspan></text>
+    <rect class="box" x="230" y="125" width="180" height="72" rx="12"/><text x="320" y="151"><tspan>System Admin approves;</tspan><tspan x="320" dy="21">assigns role + department</tspan></text>
+    <rect class="box" x="445" y="125" width="165" height="72" rx="12"/><text x="527" y="151"><tspan>User signs in</tspan><tspan x="527" dy="21">with email + password</tspan></text>
+    <rect class="box" x="645" y="125" width="180" height="72" rx="12"/><text x="735" y="151"><tspan>Search knowledge</tspan><tspan x="735" dy="21">base and FAQs</tspan></text>
+    <polygon class="decision" points="925,115 1015,161 925,207 835,161"/><text x="925" y="156"><tspan>Self-help</tspan><tspan x="925" dy="20">solved it?</tspan></text>
+    <rect class="end" x="1060" y="135" width="105" height="52" rx="26"/><text x="1112" y="168">End</text>
+    <rect class="box" x="835" y="260" width="200" height="90" rx="12"/><text x="935" y="286"><tspan>Submit incident/request:</tspan><tspan x="935" dy="20">category, title, details,</tspan><tspan x="935" dy="20">urgency, optional file</tspan></text>
+    <rect class="box" x="570" y="260" width="205" height="90" rx="12"/><text x="672" y="291"><tspan>Validate details;</tspan><tspan x="672" dy="21">create tracked ticket</tspan></text>
+    <rect class="box" x="290" y="260" width="220" height="90" rx="12"/><text x="400" y="286"><tspan>Route to eligible Ticket Admin</tspan><tspan x="400" dy="20">in affected department;</tspan><tspan x="400" dy="20">record score + reason</tspan></text>
+    <polygon class="decision" points="175,260 260,305 175,350 90,305"/><text x="175" y="300"><tspan>Available agent</tspan><tspan x="175" dy="20">with capacity?</tspan></text>
+    <rect class="box" x="35" y="405" width="220" height="70" rx="12"/><text x="145" y="431"><tspan>Unassigned queue;</tspan><tspan x="145" dy="20">notify support + Admin</tspan></text>
+    <rect class="box" x="35" y="510" width="220" height="70" rx="12"/><text x="145" y="536"><tspan>System Admin assigns</tspan><tspan x="145" dy="20">within that department</tspan></text>
+    <rect class="box" x="290" y="405" width="220" height="70" rx="12"/><text x="400" y="431"><tspan>Ticket Admin reviews</tspan><tspan x="400" dy="20">priority and SLA cues</tspan></text>
+    <rect class="box" x="570" y="405" width="220" height="70" rx="12"/><text x="680" y="431"><tspan>Investigate, update,</tspan><tspan x="680" dy="20">communicate with employee</tspan></text>
+    <rect class="box" x="850" y="405" width="220" height="70" rx="12"/><text x="960" y="431"><tspan>Manager / Director monitors;</tspan><tspan x="960" dy="20">may reassign with a reason</tspan></text>
+    <polygon class="decision" points="960,520 1045,565 960,610 875,565"/><text x="960" y="560"><tspan>Issue</tspan><tspan x="960" dy="20">resolved?</tspan></text>
+    <rect class="box" x="670" y="650" width="230" height="70" rx="12"/><text x="785" y="676"><tspan>Ticket Admin records note</tspan><tspan x="785" dy="20">and marks Resolved</tspan></text>
+    <rect class="box" x="370" y="650" width="230" height="70" rx="12"/><text x="485" y="676"><tspan>Manager / Director / Admin</tspan><tspan x="485" dy="20">closes resolved ticket</tspan></text>
+    <rect class="box" x="70" y="650" width="230" height="70" rx="12"/><text x="185" y="676"><tspan>Notify employee; update</tspan><tspan x="185" dy="20">audit history + reports</tspan></text>
+    <rect class="end" x="25" y="790" width="110" height="52" rx="26"/><text x="80" y="823">End</text>
+  </g>
+  <path class="link" d="M195 161h35M410 161h35M610 161h35M825 161h10M1015 161h45"/><text class="small" x="1032" y="148">Yes</text>
+  <path class="link" d="M925 207v35h10v18"/><text class="small" x="943" y="235">No</text>
+  <path class="link" d="M835 305h-60M570 305h-60M290 305h-30"/>
+  <path class="link" d="M260 305h30M400 350v55"/><text class="small" x="265" y="292">Yes</text>
+  <path class="link" d="M175 350v55"/><text class="small" x="185" y="383">No</text>
+  <path class="link" d="M255 545h25v-105h10M255 440h35"/>
+  <path class="link" d="M510 440h60M790 440h60M960 475v45"/>
+  <path class="link" d="M875 565h-115v-90"/><text class="small" x="820" y="552">No</text>
+  <path class="link" d="M960 610v25H785v15"/><text class="small" x="980" y="637">Yes</text>
+  <path class="link" d="M670 685h-70M370 685h-70M185 720v70"/>
+  <text class="small" x="480" y="760">Email / Google Chat notifications and reporting run asynchronously.</text>
 </svg>

@@ -2,7 +2,7 @@
 
 ## Automated project checks
 
-The active test suite uses an isolated SQLite database and exercises API contracts, role access, ticket routing, password login and recovery, reports/exports, Google authentication parsing, Sheets helpers, public pages, configuration and validation. Legacy tests are kept as reference files and are intentionally not collected.
+The active test suite uses an isolated SQLite database and exercises API contracts, role access, ticket routing, password login and recovery, reports/exports, Google authentication parsing, public pages, configuration and validation. Legacy tests are kept as reference files and are intentionally not collected.
 
 From the repository root in PowerShell:
 
@@ -18,7 +18,7 @@ To run a focused file or test while developing:
 .\.venv\Scripts\python.exe -m pytest -q tests\test_password_login.py::test_local_password_reset_email_token_updates_persisted_password
 ```
 
-The current test fixture is in `tests/conftest.py`. It creates a clean database per test, seeds departments and categories, starts the FastAPI app with `TestClient`, and supplies the CSRF cookie/header. Import `ADMIN` and `as_user` from `.conftest` when testing permissions. Keep tests self-contained; do not use the project `.env`, real employee records, or live SMTP/Chat/Sheets credentials.
+The current test fixture is in `tests/conftest.py`. It creates a clean database per test, seeds departments and categories, starts the FastAPI app with `TestClient`, and supplies the CSRF cookie/header. Import `ADMIN` and `as_user` from `.conftest` when testing permissions. Keep tests self-contained; do not use the project `.env`, real employee records, or live SMTP/Chat credentials.
 
 ## Security regression cases
 
@@ -33,7 +33,7 @@ The current test fixture is in `tests/conftest.py`. It creates a clean database 
 | SEC-07 | As a Manager/Director, attempt to change ticket status, priority, internal notes, or assignment without a reason. | Oversight actions allowed by policy require a reason; ticket work and private notes remain restricted to authorized support roles. |
 | SEC-08 | Upload an unsupported extension, oversized file, malformed base64 payload, or a supported file owned by a different user. | Invalid uploads are rejected; authorized downloads enforce ticket visibility and safe download headers. |
 | SEC-09 | Submit titles/comments containing HTML or script and spreadsheet formula prefixes. | Browser output is escaped; CSV/XLSX exports preserve untrusted values as text. |
-| SEC-10 | Disable SMTP/Chat/Sheets or force provider failures while raising a ticket. | Ticket commit succeeds; failed outbound work is retried/visible to administrators and never exposes provider credentials. |
+| SEC-10 | Disable SMTP/Chat or force provider failures while raising a ticket. | Ticket commit succeeds; failed outbound work is retried/visible to administrators and never exposes provider credentials. |
 | SEC-11 | In PostgreSQL, concurrently assign two tickets to a Ticket Admin with one remaining capacity slot. | At most one reassignment succeeds; overflow is rejected and history/outbox rows match committed ownership. |
 | SEC-12 | Verify public and authenticated responses for security headers and cache behavior. | CSP, frame/content-type/referrer protections are present; API and password pages are not cached. |
 

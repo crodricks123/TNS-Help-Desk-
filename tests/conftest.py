@@ -8,21 +8,16 @@ os.environ["AUTH_MODE"] = "dev"
 os.environ["SEED_DEMO"] = "1"
 os.environ["ADMIN_EMAILS"] = "admin@example.org"
 os.environ.pop("ISSUE_NOTIFICATION_EMAILS", None)
-os.environ.pop("GOOGLE_SHEETS_SPREADSHEET_ID", None)
-os.environ.pop("GOOGLE_SHEETS_APPS_SCRIPT_URL", None)
-os.environ.pop("GOOGLE_SHEETS_APPS_SCRIPT_TOKEN", None)
-os.environ.pop("GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE", None)
-os.environ.pop("GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON", None)
 os.environ["ALLOWED_EMAIL_DOMAIN"] = "example.org"
 os.environ.pop("WEBSITE_SITE_NAME", None)
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import pytest
+from fastapi.testclient import TestClient
 
-from app import notifier  # noqa: E402
-from app.db import Base, SessionLocal, engine  # noqa: E402
-from app.main import app  # noqa: E402
-from app.seed import seed  # noqa: E402
+from app import notifier
+from app.db import Base, SessionLocal, engine
+from app.main import app
+from app.seed import seed
 
 
 @pytest.fixture()

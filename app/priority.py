@@ -2,25 +2,25 @@
 import re
 
 _CRITICAL_PATTERNS = (
-    (re.compile(r"\b(data breach|security breach|ransomware|account compromised)\b", re.I),
+    (re.compile(r"\b(data breach|security breach|ransomware|account compromised)\b", re.IGNORECASE),
      "The description reports a suspected security or data incident."),
-    (re.compile(r"\b(fire|smoke|electrocution|electric shock|serious injury|medical emergency)\b", re.I),
+    (re.compile(r"\b(fire|smoke|electrocution|electric shock|serious injury|medical emergency)\b", re.IGNORECASE),
      "The description reports an immediate safety or emergency risk."),
-    (re.compile(r"\b(company[- ]wide|programme[- ]wide|all (users|employees|staff|programmes))\b", re.I),
+    (re.compile(r"\b(company[- ]wide|programme[- ]wide|all (users|employees|staff|programmes))\b", re.IGNORECASE),
      "The description indicates a broad company or programme outage."),
-    (re.compile(r"\b(complete outage|system[- ]wide outage|entire (system|programme) (is )?down)\b", re.I),
+    (re.compile(r"\b(complete outage|system[- ]wide outage|entire (system|programme) (is )?down)\b", re.IGNORECASE),
      "The description indicates a complete service outage."),
 )
 _HIGH_PATTERNS = (
-    (re.compile(r"\b(team|department|class|batch)\s+(is )?(blocked|unable to work)\b", re.I),
+    (re.compile(r"\b(team|department|class|batch)\s+(is )?(blocked|unable to work)\b", re.IGNORECASE),
      "The description indicates a team or department is blocked."),
-    (re.compile(r"\b(work stoppage|business critical|urgent outage|service unavailable)\b", re.I),
+    (re.compile(r"\b(work stoppage|business critical|urgent outage|service unavailable)\b", re.IGNORECASE),
      "The description indicates a significant service disruption."),
-    (re.compile(r"\b(multiple users|several users|many users|most users)\b", re.I),
+    (re.compile(r"\b(multiple users|several users|many users|most users)\b", re.IGNORECASE),
      "The description indicates multiple users are affected."),
 )
 _LOW_PATTERNS = (
-    (re.compile(r"\b(cosmetic|minor typo|feature request|how do i|when convenient)\b", re.I),
+    (re.compile(r"\b(cosmetic|minor typo|feature request|how do i|when convenient)\b", re.IGNORECASE),
      "The description indicates a non-blocking or informational request."),
 )
 

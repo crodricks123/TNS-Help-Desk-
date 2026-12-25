@@ -1,6 +1,7 @@
 """Runtime settings, read from environment variables once at import time."""
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 def _load_local_settings() -> None:
@@ -9,6 +10,9 @@ def _load_local_settings() -> None:
         "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_STARTTLS", "MAIL_SENDER", "APP_URL",
         "SEED_LOCAL_TEST_ACCOUNTS",
         "LOCAL_TEST_ADMIN_EMAIL", "LOCAL_TEST_ADMIN_PASSWORD",
+        "LOCAL_TEST_ADMIN_2_EMAIL", "LOCAL_TEST_ADMIN_2_PASSWORD",
+        "LOCAL_TEST_ADMIN_3_EMAIL", "LOCAL_TEST_ADMIN_3_PASSWORD",
+        "LOCAL_TEST_ADMIN_4_EMAIL", "LOCAL_TEST_ADMIN_4_PASSWORD",
         "LOCAL_TEST_EMPLOYEE_EMAIL", "LOCAL_TEST_EMPLOYEE_PASSWORD",
         "LOCAL_TEST_EMPLOYEE_2_EMAIL", "LOCAL_TEST_EMPLOYEE_2_PASSWORD",
         "LOCAL_TEST_EMPLOYEE_3_EMAIL", "LOCAL_TEST_EMPLOYEE_3_PASSWORD",
@@ -20,7 +24,13 @@ def _load_local_settings() -> None:
         "LOCAL_TEST_TICKET_ADMIN_4_EMAIL", "LOCAL_TEST_TICKET_ADMIN_4_PASSWORD",
         "LOCAL_TEST_TICKET_ADMIN_5_EMAIL", "LOCAL_TEST_TICKET_ADMIN_5_PASSWORD",
         "LOCAL_TEST_MANAGER_EMAIL", "LOCAL_TEST_MANAGER_PASSWORD",
+        "LOCAL_TEST_HEAD_ADMIN_EMAIL", "LOCAL_TEST_HEAD_ADMIN_PASSWORD",
+        "LOCAL_TEST_HEAD_PROCUREMENT_EMAIL", "LOCAL_TEST_HEAD_PROCUREMENT_PASSWORD",
+        "LOCAL_TEST_HEAD_HR_EMAIL", "LOCAL_TEST_HEAD_HR_PASSWORD",
+        "LOCAL_TEST_HEAD_FACILITIES_EMAIL", "LOCAL_TEST_HEAD_FACILITIES_PASSWORD",
         "LOCAL_TEST_DIRECTOR_EMAIL", "LOCAL_TEST_DIRECTOR_PASSWORD",
+        "LOCAL_TEST_DIRECTOR_2_EMAIL", "LOCAL_TEST_DIRECTOR_2_PASSWORD",
+        "LOCAL_TEST_DIRECTOR_3_EMAIL", "LOCAL_TEST_DIRECTOR_3_PASSWORD",
         "PASSWORD_HASH_CONCURRENCY",
     }
     env_file = Path(__file__).resolve().parent.parent / ".env"
@@ -59,6 +69,27 @@ def _int_env(name: str, default: int, *, minimum: int | None = None) -> int:
     return value
 
 
+def _is_valid_endpoint_url(value: str, *, allow_local_http: bool = False) -> bool:
+    if not value or value != value.strip() or any(character.isspace() for character in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return False
+    if port is not None and not 0 <= port <= 65535:
+        return False
+    if not parsed.hostname or parsed.username is not None or parsed.password is not None:
+        return False
+    if parsed.scheme.lower() == "https":
+        return True
+    return (
+        allow_local_http
+        and parsed.scheme.lower() == "http"
+        and parsed.hostname.lower() in {"localhost", "127.0.0.1"}
+    )
+
+
 class Settings:
     def __init__(self) -> None:
         on_vercel = bool(os.getenv("VERCEL") or os.getenv("VERCEL_URL"))
@@ -92,9 +123,9 @@ class Settings:
         ).strip()
         if not self.identity_recovery_url.lower().startswith("https://"):
             raise RuntimeError("IDENTITY_RECOVERY_URL must use HTTPS.")
-        self.capr_mode = os.getenv("CAPR_MODE", "active").strip().lower()
-        if self.capr_mode not in {"observe", "active"}:
-            raise RuntimeError("CAPR_MODE must be 'observe' or 'active'.")
+        self.capr_mode = os.getenv("CAPR_MODE", "sequential").strip().lower()
+        if self.capr_mode not in {"sequential", "observe", "active"}:
+            raise RuntimeError("CAPR_MODE must be 'sequential', 'observe' or 'active'.")
         default_workers = "0" if on_vercel else "1"
         self.run_background_workers = os.getenv("RUN_BACKGROUND_WORKERS", default_workers) == "1"
         self.sla_targets_approved = os.getenv("SLA_TARGETS_APPROVED", "0") == "1"
@@ -134,26 +165,16 @@ class Settings:
 
         # Optional: a Google Chat space incoming-webhook URL. New issues are
         # also posted there so the whole admin team sees them.
-        self.google_chat_webhook = os.getenv("GOOGLE_CHAT_WEBHOOK_URL", "")
-
-        self.google_sheets_spreadsheet_id = os.getenv("GOOGLE_SHEETS_SPREADSHEET_ID", "").strip()
-        self.google_sheets_apps_script_url = os.getenv("GOOGLE_SHEETS_APPS_SCRIPT_URL", "").strip()
-        self.google_sheets_apps_script_token = os.getenv("GOOGLE_SHEETS_APPS_SCRIPT_TOKEN", "").strip()
-        self.google_sheets_service_account_file = os.getenv("GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE", "").strip()
-        self.google_sheets_service_account_json = os.getenv("GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON", "").strip()
-        self.google_sheets_sync_interval = _int_env("GOOGLE_SHEETS_SYNC_INTERVAL", 5, minimum=1)
-        self.google_sheets_max_attempts = _int_env("GOOGLE_SHEETS_MAX_ATTEMPTS", 6, minimum=1)
+        self.google_chat_webhook = os.getenv("GOOGLE_CHAT_WEBHOOK_URL", "").strip()
+        if self.google_chat_webhook and not _is_valid_endpoint_url(self.google_chat_webhook):
+            raise RuntimeError("GOOGLE_CHAT_WEBHOOK_URL must use HTTPS.")
 
         # Optional OpenAI-compatible chat-completions endpoint. It stays off
         # until a URL, model and API key are all configured.
         self.ai_api_url = os.getenv("AI_API_URL", "").strip()
         self.ai_model = os.getenv("AI_MODEL", "").strip()
         self.ai_api_key = os.getenv("AI_API_KEY", "").strip()
-        if self.ai_api_url and not (
-            self.ai_api_url.lower().startswith("https://")
-            or self.ai_api_url.lower().startswith("http://localhost")
-            or self.ai_api_url.lower().startswith("http://127.0.0.1")
-        ):
+        if self.ai_api_url and not _is_valid_endpoint_url(self.ai_api_url, allow_local_http=True):
             raise RuntimeError("AI_API_URL must use HTTPS, except for a local development endpoint.")
         self.ai_enabled = bool(self.ai_api_url and self.ai_model and self.ai_api_key)
 
@@ -163,13 +184,13 @@ class Settings:
         else:
             default_app_url = "http://127.0.0.1:8000" if self.auth_mode == "password" else ""
         self.app_url = os.getenv("APP_URL", default_app_url).rstrip("/")
-        if self.auth_mode == "password" and self.app_url and not (
-            self.app_url.lower().startswith("https://")
-            or self.app_url.lower().startswith("http://localhost")
-            or self.app_url.lower().startswith("http://127.0.0.1")
-        ):
+        if self.auth_mode == "password" and self.app_url and not _is_valid_endpoint_url(self.app_url, allow_local_http=True):
             raise RuntimeError("APP_URL must use HTTPS except for local development.")
-        if self.app_env in {"production", "prod", "staging"} and self.auth_mode == "password" and not self.app_url.lower().startswith("https://"):
+        if (
+            self.app_env in {"production", "prod", "staging"}
+            and self.auth_mode == "password"
+            and not self.app_url.lower().startswith("https://")
+        ):
             raise RuntimeError("APP_URL must use HTTPS when password authentication is deployed.")
         self.auth_session_hours = _int_env("AUTH_SESSION_HOURS", 12, minimum=1)
 
@@ -202,5 +223,4 @@ SLA_TARGETS_HOURS = {
     "normal": {"response": 8, "resolution": 24},
     "low": {"response": 24, "resolution": 72},
 }
-SHEET_SYNC_RETRY_DELAYS_SECONDS = [30, 120, 300, 900, 1800]
 AUTO_CLOSE_AFTER_HOURS = {"critical": 24, "high": 72, "normal": 120, "low": 168}

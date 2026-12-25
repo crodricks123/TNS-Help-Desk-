@@ -90,7 +90,7 @@ az webapp config appsettings set --name "$APP_NAME" --resource-group "$RESOURCE_
   RUN_BACKGROUND_WORKERS=0 \
   DB_POOL_SIZE=5 \
   DB_MAX_OVERFLOW=2 \
-  CAPR_MODE=active \
+  CAPR_MODE=sequential \
   SLA_TARGETS_APPROVED=0 \
   AUTO_CLOSE_ENABLED=0 \
   DATABASE_URL="$DATABASE_URL" \

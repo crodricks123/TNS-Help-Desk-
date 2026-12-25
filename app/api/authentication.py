@@ -1,10 +1,17 @@
 """Application-managed sign-in and password recovery endpoints."""
-import logging
 import hashlib
-from threading import BoundedSemaphore
+import logging
 from datetime import timedelta
+from threading import BoundedSemaphore
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -17,7 +24,7 @@ from ..passwords import hash_password, new_token, token_digest, verify_password
 
 log = logging.getLogger("issuedesk.auth")
 router = APIRouter(tags=["Authentication"])
-# Make failed logins for unknown addresses take the same expensive hash path as
+# Make failed logins for unknown identifiers take the same expensive hash path as
 # failed logins for provisioned accounts, reducing account-enumeration timing.
 DUMMY_PASSWORD_HASH = hash_password(new_token())
 _password_hash_slots = BoundedSemaphore(settings.password_hash_concurrency)
@@ -57,6 +64,15 @@ def _normalise_email(value: str) -> str:
     return email
 
 
+def _normalise_login_identifier(value: str) -> tuple[str, str]:
+    identifier = value.strip()
+    if "@" in identifier:
+        return "email", _normalise_email(identifier)
+    if not identifier or any(character.isspace() for character in identifier):
+        raise HTTPException(status_code=422, detail="Enter a valid Employee ID or email address.")
+    return "employee_id", identifier.lower()
+
+
 def _cookie_secure(request: Request) -> bool:
     return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
 
@@ -65,9 +81,9 @@ def _cookie_secure(request: Request) -> bool:
 def login(body: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
     if settings.auth_mode != "password":
         raise HTTPException(status_code=404, detail="Not found.")
-    email = _normalise_email(body.email)
+    identifier_type, identifier = _normalise_login_identifier(body.email)
     client_host = request.client.host if request.client else "unknown"
-    attempt_hash = hashlib.sha256(f"{email}\0{client_host}".encode("utf-8")).hexdigest()
+    attempt_hash = hashlib.sha256(f"{identifier}\0{client_host}".encode()).hexdigest()
     now = utcnow()
     db.execute(delete(AuthSession).where(AuthSession.expires_at <= now))
     failures = db.scalar(select(func.count(LoginFailure.id)).where(
@@ -77,15 +93,26 @@ def login(body: LoginInput, request: Request, response: Response, db: Session = 
     if failures >= 10:
         raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again in 15 minutes.")
     domain = settings.allowed_email_domain
-    user = db.scalar(select(User).where(User.email == email))
-    domain_allowed = not domain or email.endswith("@" + domain)
+    if identifier_type == "email":
+        user = db.scalar(select(User).where(User.email == identifier))
+    else:
+        employee_matches = list(db.scalars(
+            select(User).where(
+                func.lower(User.employee_id) == identifier,
+                User.employee_id != "",
+            ).limit(2)
+        ))
+        user = employee_matches[0] if len(employee_matches) == 1 else None
+    domain_allowed = not domain or bool(
+        user and user.email.casefold().endswith("@" + domain.casefold())
+    )
     valid_user = user is not None and user.is_active and bool(user.password_hash) and domain_allowed
     password_hash = user.password_hash if valid_user else DUMMY_PASSWORD_HASH
     password_matches = _with_password_hash_slot(verify_password, body.password, password_hash)
     if not valid_user or not password_matches:
         db.add(LoginFailure(attempt_hash=attempt_hash, created_at=now))
         db.commit()
-        raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+        raise HTTPException(status_code=401, detail="Employee ID, email or password is incorrect.")
 
     db.execute(delete(LoginFailure).where(LoginFailure.attempt_hash == attempt_hash))
     raw_token = new_token()

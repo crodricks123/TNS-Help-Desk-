@@ -3,30 +3,23 @@ import csv
 import io
 import json
 import re
+import unicodedata
 import zipfile
 from collections import Counter, defaultdict
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
 from xml.etree.ElementTree import Element, SubElement, tostring
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import text, select, func
+from sqlalchemy import select, text
 
-from .models import AuditEvent, NotificationJob, SheetSyncJob, User
+from .models import AuditEvent, User
+from .permissions import ROLE_LABELS
 from .sla import sla_summary
 
 REPORT_TZ = ZoneInfo("Asia/Calcutta")
-UTC = timezone.utc
 PERIODS = {"this_week", "last_week", "this_month", "last_month", "custom"}
-REPORTS = ("raised", "resolved", "workload", "deadlines", "integrations")
-REPORT_LABELS = {
-    "raised": "Tickets raised",
-    "resolved": "Tickets resolved",
-    "workload": "Workload and assignment",
-    "deadlines": "Deadline performance",
-    "integrations": "Integration status",
-}
-
+REPORTS = ("raised", "resolved", "workload", "deadlines")
 
 def period_bounds(period: str, start_date: str | None, end_date: str | None, now: datetime | None = None):
     if period not in PERIODS:
@@ -76,7 +69,7 @@ def _fact_state(row):
     ))
 
 
-def build_report(db, *, period="this_week", start_date=None, end_date=None, filters=None, include_integrations=False):
+def build_report(db, *, period="this_week", start_date=None, end_date=None, filters=None):
     start, end, start_utc, end_utc = period_bounds(period, start_date, end_date)
     filters = filters or {}
     clauses = []
@@ -126,6 +119,15 @@ def build_report(db, *, period="this_week", start_date=None, end_date=None, filt
         raised_series[bucket] += 1
         state = states[row["id"]]
         deadline_counts[state["sla_status"]] += 1
+    owners = list(db.scalars(select(User).where(User.role.in_(("manager", "admin")))))
+    owner_by_id = {
+        user.id: f"{user.name} ({ROLE_LABELS[user.role]})" if user.role == "admin" else user.name
+        for user in owners
+    }
+
+    def owner_label(row):
+        return owner_by_id.get(row["assigned_manager_id"], row["owner_name"] or "Unassigned")
+
     for row in resolved_activity:
         resolved_at = row["resolved_at"] or row["closed_at"]
         if isinstance(resolved_at, str):
@@ -133,14 +135,17 @@ def build_report(db, *, period="this_week", start_date=None, end_date=None, filt
         resolved_local = resolved_at.replace(tzinfo=UTC).astimezone(REPORT_TZ)
         resolved_series[resolved_local.date().isoformat()] += 1
         state = states[row["id"]]
-        name = row["owner_name"] or "Unassigned"
+        name = owner_label(row)
         resolved_by_admin[name].append((state["resolution_time_hours"], state["sla_compliant"]))
 
-    open_by_admin = Counter(row["owner_name"] or "Unassigned" for row in rows if row["status"] not in {"resolved", "closed"})
-    agents = list(db.scalars(select(User).where(User.role == "manager")))
-    by_name = {user.name: user for user in agents}
-    for agent in agents:
-        open_by_admin.setdefault(agent.name, 0)
+    open_by_admin = Counter(owner_label(row) for row in rows if row["status"] not in {"resolved", "closed"})
+    by_name = {
+        owner_by_id[owner.id]: owner
+        for owner in owners
+    }
+    for name in by_name:
+        open_by_admin.setdefault(name, 0)
+        resolved_by_admin.setdefault(name, [])
     workload = [{"ticket_admin": name, "open": count, "capacity": by_name[name].manager_capacity if name in by_name else None,
                  "category_skills": [skill.strip() for skill in (by_name[name].manager_skills or "").split(",") if skill.strip()] if name in by_name else []}
                 for name, count in sorted(open_by_admin.items(), key=lambda item: item[0].casefold())]
@@ -187,17 +192,10 @@ def build_report(db, *, period="this_week", start_date=None, end_date=None, filt
         "reassignments": reassigned,
         "deadline_performance": {"on_track": deadline_counts["Within SLA"], "at_risk": deadline_counts["At Risk"], "missed": deadline_counts["Breached"]},
     }
-    if include_integrations:
-        report["integration_status"] = {
-            "email_chat": {status: db.scalar(select(func.count()).select_from(NotificationJob).where(NotificationJob.status == status)) or 0
-                           for status in ("pending", "processing", "sent", "needs_attention")},
-            "google_sheets": {status: db.scalar(select(func.count()).select_from(SheetSyncJob).where(SheetSyncJob.status == status)) or 0
-                              for status in ("pending", "processing", "synced", "needs_attention")},
-        }
     return report
 
 
-def report_tables(report, *, include_integrations=False):
+def report_tables(report):
     summary = [["Period", report["period"]], ["Selected dates", f"{report['start_date']} to {report['end_date']}"],
                ["Timezone", report["timezone"]], ["Week definition", report["week_definition"]],
                ["Generated at", report["generated_at"]], ["Tickets raised", report["total_raised"]],
@@ -221,18 +219,14 @@ def report_tables(report, *, include_integrations=False):
         "Deadlines": [["State", "Count"], ["On track", report["deadline_performance"]["on_track"]],
                       ["At risk", report["deadline_performance"]["at_risk"]], ["Missed", report["deadline_performance"]["missed"]]],
     }
-    if include_integrations and "integration_status" in report:
-        integrations = report["integration_status"]
-        tables["Integrations"] = [["Provider", "Status", "Count"]] + [
-            [provider, status, count] for provider, values in integrations.items() for status, count in values.items()]
     return summary, tables
 
 
 def csv_bytes(report, report_name):
     if report_name not in REPORTS:
         raise ValueError("Choose a valid report.")
-    _, tables = report_tables(report, include_integrations=report_name == "integrations")
-    table_name = {"raised": "Raised", "resolved": "Resolved", "workload": "Workload", "deadlines": "Deadlines", "integrations": "Integrations"}[report_name]
+    _, tables = report_tables(report)
+    table_name = {"raised": "Raised", "resolved": "Resolved", "workload": "Workload", "deadlines": "Deadlines"}[report_name]
     rows = tables.get(table_name, [])
     output = io.StringIO(newline="")
     writer = csv.writer(output)
@@ -241,8 +235,60 @@ def csv_bytes(report, report_name):
     return output.getvalue().encode("utf-8-sig")
 
 
-def xlsx_bytes(report, *, include_integrations=False):
-    summary, tables = report_tables(report, include_integrations=include_integrations)
+def pdf_bytes(report):
+    """Render a self-contained, paginated operational report PDF."""
+    from xml.sax.saxutils import escape
+
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
+
+    output = io.BytesIO()
+    document = SimpleDocTemplate(output, pagesize=landscape(A4), rightMargin=14 * mm,
+                                 leftMargin=14 * mm, topMargin=14 * mm, bottomMargin=14 * mm,
+                                 title="TNS Help Desk operational report", author="TNS Help Desk")
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="ReportTitle", parent=styles["Title"], alignment=TA_CENTER,
+                              textColor=colors.HexColor("#8B008B"), fontSize=18, leading=22))
+    styles.add(ParagraphStyle(name="SmallCell", parent=styles["BodyText"], fontSize=8, leading=10))
+    _, tables = report_tables(report)
+    story = [Paragraph("TNS Help Desk · Operational report", styles["ReportTitle"]),
+             Paragraph(f"{report['start_date']} to {report['end_date']} · {report['timezone']} · Week runs Monday to Sunday", styles["Normal"]),
+             Spacer(1, 5 * mm),
+             Paragraph(f"Tickets raised: <b>{report['total_raised']}</b> &nbsp;&nbsp; Tickets resolved: <b>{report['total_resolved']}</b> &nbsp;&nbsp; Unassigned open: <b>{report['unassigned_open']}</b>", styles["Heading3"]),
+             Spacer(1, 3 * mm)]
+    for title, rows in tables.items():
+        if len(rows) <= 1:
+            continue
+        story.append(Paragraph(title, styles["Heading2"]))
+        table_data = [[Paragraph(escape(unicodedata.normalize("NFKD", str(value)).encode("ascii", "replace").decode("ascii")), styles["SmallCell"]) for value in row] for row in rows]
+        col_width = (landscape(A4)[0] - 28 * mm) / len(rows[0])
+        table = Table(table_data, colWidths=[col_width] * len(rows[0]), repeatRows=1, hAlign="LEFT")
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#8B008B")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#c9c2cd")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f7f3f8")]),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.extend([table, Spacer(1, 3 * mm)])
+    document.build(story)
+    return output.getvalue()
+
+
+def xlsx_bytes(report):
+    summary, tables = report_tables(report)
     sheets = [("Summary", summary)] + list(tables.items())
     wb_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"

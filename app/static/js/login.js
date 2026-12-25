@@ -31,7 +31,7 @@ form.addEventListener("submit", async (event) => {
     await api("/api/auth/login", {
       method: "POST",
       body: {
-        email: document.getElementById("work-email").value.trim(),
+        email: document.getElementById("work-identifier").value.trim(),
         password: document.getElementById("password").value,
       },
     });
@@ -39,7 +39,7 @@ form.addEventListener("submit", async (event) => {
     await enterWorkspace();
   } catch (ex) {
     status.textContent = "";
-    error.textContent = ex.message || "Unable to sign in. Check your email and password.";
+    error.textContent = ex.message || "Unable to sign in. Check your Employee ID or email and password.";
   } finally {
     button.disabled = false;
   }

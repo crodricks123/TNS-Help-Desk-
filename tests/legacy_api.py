@@ -6,10 +6,16 @@ from sqlalchemy import select
 from app import notifier
 from app.config import settings
 from app.db import SessionLocal, migrate_schema
-from app.models import Issue, SheetSyncAttempt, SheetSyncJob, User, utcnow
-from app import sheets_sync
+from app.models import Issue, User
 
-from .conftest import ADMIN, PLACEMENT, PLACEMENT_EMPLOYEE, TRAINING, TRAINING_EMPLOYEE, as_user
+from .conftest import (
+    ADMIN,
+    PLACEMENT,
+    PLACEMENT_EMPLOYEE,
+    TRAINING,
+    TRAINING_EMPLOYEE,
+    as_user,
+)
 
 NEW_ISSUE = {
     "title": "Lab 2 projector not working",
@@ -351,168 +357,6 @@ def test_ticket_queue_paginates_all_programme_tickets(client):
     assert first.json()["items"][0]["id"] != second.json()["items"][0]["id"]
 
 
-def test_sheets_failure_does_not_block_ticket_and_retry_upserts_without_duplicates(
-    client, sent, monkeypatch
-):
-    class FakeSheets:
-        fail = True
-        rows = {}
-        logs = {}
-
-        def __init__(self):
-            pass
-
-        def ensure_reporting_structure(self):
-            if self.fail:
-                raise ConnectionError("Google Sheets is unavailable")
-
-        def upsert_ticket(self, sheet, ticket):
-            target = self.rows.setdefault(sheet, {})
-            action = "UPDATE" if ticket["ref"] in target else "INSERT"
-            target[ticket["ref"]] = list(ticket["sheet_values"])
-            return action
-
-        def upsert_comment(self, comment):
-            target = self.rows.setdefault("Ticket Comments", {})
-            action = "UPDATE" if comment["id"] in target else "INSERT"
-            target[comment["id"]] = list(comment["sheet_values"])
-            return action
-
-        def upsert_history(self, event):
-            target = self.rows.setdefault("Ticket History", {})
-            action = "UPDATE" if event["id"] in target else "INSERT"
-            target[event["id"]] = list(event["sheet_values"])
-            return action
-
-        def upsert_sync_log(self, attempt, resolved_at):
-            action = "UPDATE" if attempt.sync_id in self.logs else "INSERT"
-            self.logs[attempt.sync_id] = (attempt.status, attempt.operation, resolved_at)
-            return action
-
-    fake = FakeSheets()
-    fake.rows = {}
-    fake.logs = {}
-    monkeypatch.setattr(settings, "google_sheets_spreadsheet_id", "test-spreadsheet")
-    monkeypatch.setattr(settings, "google_sheets_service_account_json", '{"type":"service_account"}')
-    monkeypatch.setattr(sheets_sync, "GoogleSheetsClient", lambda: fake)
-
-    response = raise_issue(client)
-    assert response.status_code == 201
-    ticket = response.json()
-    assert "ISD-" in ticket["ticket_code"]
-    assert len(sent) == 2
-    assert "manager-c2tc@example.org" in sent[0][0]
-    comment = client.post(
-        f"/api/issues/{ticket['id']}/comments",
-        json={"body": "This is the first ticket update."},
-        headers=TRAINING_EMPLOYEE,
-    ).json()
-    assert comment["body"] == "This is the first ticket update."
-
-    with SessionLocal() as db:
-        jobs = list(db.scalars(select(SheetSyncJob).where(SheetSyncJob.issue_id == ticket["id"])))
-        assert {job.target_sheet for job in jobs} == {"Master Tickets", "C2TC", "Ticket Comments", "Ticket History"}
-        assert all(job.status == "pending" for job in jobs)
-
-    assert sheets_sync.process_pending_once() == 4
-    with SessionLocal() as db:
-        attempts = list(db.scalars(select(SheetSyncAttempt).order_by(SheetSyncAttempt.id)))
-        assert len(attempts) == 4
-        assert all(attempt.status == "FAILED" for attempt in attempts)
-        assert all("unavailable" in attempt.error_message for attempt in attempts)
-        for job in db.scalars(select(SheetSyncJob).where(SheetSyncJob.issue_id == ticket["id"])):
-            job.next_attempt_at = utcnow()
-        db.commit()
-
-    fake.fail = False
-    assert sheets_sync.process_pending_once() == 4
-    assert set(fake.rows) == {"Master Tickets", "C2TC", "Ticket Comments", "Ticket History"}
-    assert all(len(rows) == 1 for rows in fake.rows.values())
-    assert all(
-        next(iter(fake.rows[sheet])) == ticket["ticket_code"]
-        for sheet in ("Master Tickets", "C2TC")
-    )
-    assert next(iter(fake.rows["Ticket Comments"])).startswith(ticket["ticket_code"] + "-")
-    comment_row = next(iter(fake.rows["Ticket Comments"].values()))
-    assert comment_row[1] == ticket["ticket_code"] and comment_row[5] == comment["body"]
-
-    with SessionLocal() as db:
-        jobs = list(db.scalars(select(SheetSyncJob).where(SheetSyncJob.issue_id == ticket["id"])))
-        attempts = list(db.scalars(select(SheetSyncAttempt).order_by(SheetSyncAttempt.id)))
-        assert all(job.status == "synced" for job in jobs)
-        assert len(attempts) == 8
-        assert [attempt.status for attempt in attempts] == ["FAILED"] * 4 + ["SUCCESS"] * 4
-        assert all(attempt.sheet_logged_at for attempt in attempts)
-
-    updated = client.patch(
-        f"/api/issues/{ticket['id']}",
-        json={"status": "resolved"},
-        headers=TRAINING,
-    )
-    assert updated.status_code == 200
-    assert updated.json()["resolved_at"]
-    assert updated.json()["first_response_at"]
-    with SessionLocal() as db:
-        for job in db.scalars(select(SheetSyncJob).where(SheetSyncJob.issue_id == ticket["id"])):
-            job.next_attempt_at = utcnow()
-        db.commit()
-    assert sheets_sync.process_pending_once() == 4
-    assert all(
-        len(rows) == (2 if sheet == "Ticket History" else 1)
-        for sheet, rows in fake.rows.items()
-    )
-    assert all(
-        row[6] == "Resolved"
-        for sheet in ("Master Tickets", "C2TC")
-        for row in fake.rows[sheet].values()
-    )
-
-
-def test_sheets_sync_status_is_admin_only(client):
-    assert client.get("/api/integrations/sheets/status", headers=TRAINING).status_code == 403
-    response = client.get("/api/integrations/sheets/status", headers=ADMIN)
-    assert response.status_code == 200
-    assert response.json()["enabled"] is False
-
-
-def test_existing_tickets_are_backfilled_once(client):
-    ticket = raise_issue(client).json()
-    with SessionLocal() as db:
-        db.query(SheetSyncJob).filter(SheetSyncJob.issue_id == ticket["id"]).delete()
-        db.commit()
-
-    with SessionLocal() as db:
-        assert sheets_sync.enqueue_existing_tickets(db) == 4
-    with SessionLocal() as db:
-        jobs = list(db.scalars(select(SheetSyncJob).where(SheetSyncJob.issue_id == ticket["id"])))
-        assert {job.target_sheet for job in jobs} == {"Master Tickets", "C2TC", "Ticket Comments", "Ticket History"}
-    with SessionLocal() as db:
-        assert sheets_sync.enqueue_existing_tickets(db) == 0
-
-
-def test_retry_exhaustion_requires_admin_requeue(client, monkeypatch):
-    class UnavailableSheets:
-        def ensure_reporting_structure(self):
-            raise ConnectionError("Google Sheets is unavailable")
-
-    monkeypatch.setattr(settings, "google_sheets_spreadsheet_id", "test-spreadsheet")
-    monkeypatch.setattr(settings, "google_sheets_service_account_json", '{"type":"service_account"}')
-    monkeypatch.setattr(settings, "google_sheets_max_attempts", 1)
-    monkeypatch.setattr(sheets_sync, "GoogleSheetsClient", UnavailableSheets)
-    ticket = raise_issue(client).json()
-
-    sheets_sync.process_pending_once()
-    with SessionLocal() as db:
-        jobs = list(db.scalars(select(SheetSyncJob).where(SheetSyncJob.issue_id == ticket["id"])))
-        assert all(job.status == "needs_attention" for job in jobs)
-    assert client.post("/api/integrations/sheets/retry", headers=TRAINING).status_code == 403
-    response = client.post("/api/integrations/sheets/retry", headers=ADMIN)
-    assert response.status_code == 200 and response.json()["requeued"] == 4
-    with SessionLocal() as db:
-        jobs = list(db.scalars(select(SheetSyncJob).where(SheetSyncJob.issue_id == ticket["id"])))
-        assert all(job.status == "pending" and job.attempt_count == 0 for job in jobs)
-
-
 def test_sla_targets_and_compliance_metrics(client):
     created = raise_issue(
         client,
@@ -641,7 +485,7 @@ def test_triage_updates_issue_and_keeps_history(client):
     assert seen_by_employee["admin_note"] == "Engineer visiting at 3 pm."
 
 
-def test_ticket_comments_are_shared_with_scoped_roles_and_sync_to_sheets(client):
+def test_ticket_comments_are_shared_with_scoped_roles(client):
     created = raise_issue(client).json()
     path = f"/api/issues/{created['id']}/comments"
 
@@ -677,17 +521,6 @@ def test_ticket_comments_are_shared_with_scoped_roles_and_sync_to_sheets(client)
         json={"status": "resolved"},
         headers=as_user("director@example.org"),
     ).status_code == 403
-
-    with SessionLocal() as db:
-        issue = db.scalar(select(Issue).where(Issue.id == created["id"]))
-        sheet_values = sheets_sync._ticket_sheet_values(issue)
-        assert sheet_values[-6] == 3
-        comment_rows = [sheets_sync._comment_sheet_values(comment, issue) for comment in issue.comments]
-        assert any(
-            row["sheet_values"][5] == "Please keep this on the weekly review."
-            for row in comment_rows
-        )
-
 
 def test_ticket_comment_rejects_empty_or_overlong_content(client):
     created = raise_issue(client).json()

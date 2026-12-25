@@ -9,11 +9,18 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from . import notifier
+from .api.common import department_head
 from .config import AUTO_CLOSE_AFTER_HOURS, SLA_TARGETS_HOURS, settings
 from .db import SessionLocal
-from .api.common import department_head
-from .models import CategoryManagerRoute, Issue, IssueAutomationEvent, IssueReminder, NotificationJob, User, utcnow
-from .sheets_sync import enqueue_issue_sync
+from .models import (
+    CategoryManagerRoute,
+    Issue,
+    IssueAutomationEvent,
+    IssueReminder,
+    NotificationJob,
+    User,
+    utcnow,
+)
 
 log = logging.getLogger("issuedesk.workflow")
 
@@ -155,7 +162,6 @@ def process_workflows_once() -> int:
                             summary=f"Automatically closed after {AUTO_CLOSE_AFTER_HOURS[issue.priority]} hours at {issue.priority} priority.",
                         )
                     )
-                    enqueue_issue_sync(db, issue)
                     recipients.add(issue.raised_by.email)
                     notifications.append(
                         (
@@ -201,7 +207,6 @@ def process_workflows_once() -> int:
                                 summary=f"{kind.title()} SLA breached; reminder sent.",
                             )
                         )
-                        enqueue_issue_sync(db, issue)
                         notifications.append(
                             (
                                 {
@@ -225,7 +230,6 @@ def process_workflows_once() -> int:
                                 summary=f"{kind.title()} SLA reached 80% of its target; reminder sent.",
                             )
                         )
-                        enqueue_issue_sync(db, issue)
                         notifications.append(
                             (
                                 {
@@ -247,7 +251,7 @@ def process_workflows_once() -> int:
 
 
 async def run_workflow_worker() -> None:
-    """Poll independently from Sheets so mail and closure never depend on sync."""
+    """Poll workflows independently so mail and closure never block ticket handling."""
     while True:
         try:
             await asyncio.to_thread(process_workflows_once)

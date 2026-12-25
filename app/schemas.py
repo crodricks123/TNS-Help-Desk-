@@ -25,7 +25,7 @@ class IssueCreate(BaseModel):
 
 
 class CaprModeUpdate(BaseModel):
-    mode: Literal["active", "observe"]
+    mode: Literal["sequential", "active", "observe"]
 
 
 class IssueTriage(BaseModel):
@@ -33,6 +33,7 @@ class IssueTriage(BaseModel):
     priority: Priority | None = None
     assignee: str | None = Field(default=None, max_length=120)
     admin_note: str | None = Field(default=None, max_length=1000)
+    resolution_note: str | None = Field(default=None, max_length=1000)
     priority_override_reason: str | None = Field(default=None, max_length=500)
     routing_override_reason: str | None = Field(default=None, max_length=500)
     assigned_manager_id: int | None = Field(default=None, gt=0)
@@ -104,6 +105,8 @@ class MyProfileUpdate(BaseModel):
 
 
 class UserUpdate(BaseModel):
+    access_role: Literal["admin", "employee", "manager", "supervisor", "director"] | None = None
+    # Kept for older clients; access_role is the canonical API field.
     role: Literal["admin", "employee", "manager", "supervisor", "director"] | None = None
     department_id: int | None = None
     name: str | None = Field(default=None, min_length=1, max_length=120)
@@ -113,6 +116,12 @@ class UserUpdate(BaseModel):
     manager_available: bool | None = None
     manager_capacity: int | None = Field(default=None, ge=1, le=500)
     manager_skills: list[str] | None = Field(default=None, max_length=30)
+
+    @model_validator(mode="after")
+    def reject_conflicting_roles(self):
+        if self.access_role is not None and self.role is not None and self.access_role != self.role:
+            raise ValueError("Provide one matching access role.")
+        return self
 
     @field_validator("name", "employee_id", "designation")
     @classmethod
@@ -158,12 +167,10 @@ class AccessRequestCreate(BaseModel):
         return value.strip()
 
     @model_validator(mode="after")
-    def validate_department(self):
-        if self.requested_role in {"employee", "manager", "supervisor"} and not self.requested_department:
-            raise ValueError("Choose your organization department.")
-        if self.requested_role in {"employee", "supervisor", "director"} and not self.employee_id:
+    def validate_profile(self):
+        if not self.employee_id:
             raise ValueError("Enter your employee ID.")
-        if self.requested_role in {"employee", "supervisor", "director"} and not self.designation:
+        if not self.designation:
             raise ValueError("Enter your designation.")
         return self
 

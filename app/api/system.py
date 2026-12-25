@@ -1,15 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user, require_admin
 from ..audit import record_audit
+from ..auth import get_current_user, require_admin
 from ..config import PRIORITIES, STATUSES, settings
 from ..db import get_db
 from ..models import Department, SupportCategory, User
-from ..schemas import DepartmentCreate, MeUpdate, MyProfileUpdate, SupportCategoryCreate, SupportCategoryUpdate
-from .common import user_dict
+from ..schemas import (
+    DepartmentCreate,
+    MeUpdate,
+    MyProfileUpdate,
+    SupportCategoryCreate,
+    SupportCategoryUpdate,
+)
+from .common import ensure_employee_id_available, user_dict
 
 router = APIRouter(tags=["System and profile"])
 
@@ -21,15 +27,6 @@ def auth_config():
         "password_reset_email_enabled": settings.smtp_configured,
         "ai_enabled": settings.ai_enabled,
     }
-
-
-@router.get("/auth/programmes")
-@router.get("/auth/departments", include_in_schema=False)
-def public_programmes(db: Session = Depends(get_db)):
-    """List organization departments for the account request form."""
-    return [{"id": item.id, "name": item.name} for item in db.scalars(
-        select(Department).where(Department.is_programme.is_(True)).order_by(Department.name)
-    )]
 
 
 @router.get("/health")
@@ -108,7 +105,7 @@ def set_support_category_active(category_id: int, body: SupportCategoryUpdate, a
 
 @router.get("/me")
 def me(user: User = Depends(get_current_user)):
-    return user_dict(user)
+    return user_dict(user, hide_department=user.role == "employee")
 
 
 @router.patch("/me/profile")
@@ -117,8 +114,9 @@ def update_my_profile(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if user.role == "employee" and (not body.employee_id or not body.designation):
-        raise HTTPException(status_code=422, detail="Users must provide an employee ID and designation.")
+    if not body.employee_id or not body.designation:
+        raise HTTPException(status_code=422, detail="All help desk users must provide an employee ID and designation.")
+    ensure_employee_id_available(db, body.employee_id, exclude_user_id=user.id)
     before = {"name": user.name, "employee_id": user.employee_id, "designation": user.designation}
     user.name = body.name
     user.employee_id = body.employee_id
@@ -129,7 +127,7 @@ def update_my_profile(
     })
     db.commit()
     db.refresh(user)
-    return user_dict(user)
+    return user_dict(user, hide_department=user.role == "employee")
 
 
 @router.patch("/me")
@@ -148,9 +146,18 @@ def set_my_department(body: MeUpdate, user: User = Depends(require_admin), db: S
 @router.get("/programmes")
 @router.get("/departments", include_in_schema=False)
 def list_programmes(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return [{"id": item.id, "name": item.name, "department": item.name, "programme": item.name} for item in db.scalars(
+    departments = db.scalars(
         select(Department).where(Department.is_programme.is_(True)).order_by(Department.name)
-    )]
+    )
+    return [
+        {
+            "id": item.id,
+            "name": "" if user.role == "employee" else item.name,
+            "department": "" if user.role == "employee" else item.name,
+            "programme": "" if user.role == "employee" else item.name,
+        }
+        for item in departments
+    ]
 
 
 @router.post("/programmes", status_code=201)
